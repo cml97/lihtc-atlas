@@ -159,6 +159,27 @@ window.Atlas = (function () {
         map.setLayerZoomRange(l.id, 0, 24);
       } catch (e) {}
     }
+    stateAbbrevs(map);
+  }
+  /* Two-letter state labels for the zoomed-out view; they fade out at zoom 5, where the basemap's full names begin */
+  const STATE_PTS = { AL: [-86.8, 32.8], AZ: [-111.7, 34.3], AR: [-92.4, 34.9], CA: [-119.5, 37.2], CO: [-105.5, 39.0], CT: [-72.7, 41.6],
+    DE: [-75.5, 39.0], FL: [-81.7, 28.3], GA: [-83.4, 32.7], ID: [-114.6, 44.2], IL: [-89.2, 40.0], IN: [-86.2, 39.9], IA: [-93.4, 42.0],
+    KS: [-98.4, 38.5], KY: [-85.3, 37.5], LA: [-92.0, 31.0], ME: [-69.2, 45.3], MD: [-76.7, 39.1], MA: [-71.8, 42.3], MI: [-84.7, 43.6],
+    MN: [-94.3, 46.3], MS: [-89.7, 32.7], MO: [-92.5, 38.4], MT: [-109.6, 47.0], NE: [-99.8, 41.5], NV: [-116.9, 39.3], NH: [-71.6, 43.7],
+    NJ: [-74.5, 40.1], NM: [-106.1, 34.4], NY: [-75.5, 42.9], NC: [-79.4, 35.5], ND: [-100.5, 47.5], OH: [-82.8, 40.3], OK: [-97.5, 35.6],
+    OR: [-120.6, 43.9], PA: [-77.6, 40.9], RI: [-71.5, 41.7], SC: [-80.9, 33.9], SD: [-100.2, 44.4], TN: [-86.4, 35.9], TX: [-99.3, 31.3],
+    UT: [-111.7, 39.3], VT: [-72.7, 44.1], VA: [-78.8, 37.5], WA: [-120.5, 47.4], WV: [-80.6, 38.6], WI: [-89.9, 44.6], WY: [-107.5, 43.0],
+    AK: [-152.0, 64.0], HI: [-157.0, 20.6] };
+  function stateAbbrevs(map) {
+    if (map.getSource("state-abbr")) return;
+    map.addSource("state-abbr", { type: "geojson", data: { type: "FeatureCollection",
+      features: Object.entries(STATE_PTS).map(([abbr, c]) => ({ type: "Feature", properties: { abbr }, geometry: { type: "Point", coordinates: c } })) } });
+    const before = map.getLayer("place_state") ? "place_state" : undefined;  // inside the basemap's labels, under our points
+    map.addLayer({ id: "state-abbr", type: "symbol", source: "state-abbr", maxzoom: 5.4,
+      layout: { "text-field": ["get", "abbr"], "text-font": ["Montserrat SemiBold", "Open Sans Bold", "Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 2, 10, 5, 13], "text-letter-spacing": 0.08, "text-padding": 1 },
+      paint: { "text-color": "#7b879b", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.2,
+        "text-opacity": ["interpolate", ["linear"], ["zoom"], 4.6, 1, 5.3, 0] } }, before);
   }
   /** Satellite view for a MapLibre map: USGS aerial imagery drawn under the state lines, labels and our points, with a
       "Map | Satellite" switch in the top-left corner. Call from the map's "load" handler. `key` remembers the
