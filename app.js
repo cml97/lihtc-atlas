@@ -2,12 +2,15 @@
 (function () {
   const CFG = window.ATLAS_CONFIG;
   const STATUSES = ["Awarded", "Not awarded", "Applied", "Pending / unknown", "Withdrawn"];
-  const TENANCY = ["Family", "Senior", "Family (inferred)"];
-  const CONSTRUCTION = ["New construction", "Rehab / preservation", "Mixed"];
-  const DEPTH = [["full", "Full application"], ["list", "DCA list only"]];
+  const TENANCY = ["Family", "Senior", "Supportive", "Family (inferred)"];
+  const CONSTRUCTION = ["New construction", "Rehab / preservation", "Adaptive reuse", "Mixed"];
+  const DEPTH = [["full", "Full application"], ["list", "List or rankings only"]];
 
-  const S = { credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(),
+  const S = { state: "all", credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(),
               counties: new Set(), developers: new Set(), depth: new Set(), s8: new Set(), q: "", sort: "year" };
+  // county value -> "Fulton County, GA" (values stay as the agencies write them, so old links keep working)
+  const CLABEL = new Map();
+  const countyLabel = (c) => CLABEL.get(c) || c;
   const S8 = [["hap", "HAP contract (PBS8)"], ["pbra", "PBRA in application"]];
   const s8Of = (r) => (r.section8 ? "hap" : r.pbra_claimed ? "pbra" : "");
   let DATA = [], filtered = [], map, mapReady = false, popup, hot = null, DEVS = new Map();
@@ -16,6 +19,7 @@
   // ---------- state <-> URL hash ----------
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
+    S.state = p.get("state") || "all";
     S.credit = p.get("credit") || "all";
     S.status = new Set((p.get("status") || "").split("|").filter(Boolean));
     S.year = new Set((p.get("year") || "").split("|").filter(Boolean).map(Number));
@@ -31,6 +35,7 @@
   }
   function writeHash() {
     const p = new URLSearchParams();
+    if (S.state !== "all") p.set("state", S.state);
     if (S.credit !== "all") p.set("credit", S.credit);
     if (S.status.size) p.set("status", [...S.status].join("|"));
     if (S.year.size) p.set("year", [...S.year].join("|"));
@@ -54,11 +59,13 @@
   // "awarded 9% fulton 2024 senior oak" -> status Awarded, credit 9%, county Fulton, year 2024, tenancy Senior,
   // and "oak" searched as text. Recognised words are shown under the box so it is clear what happened.
   let COUNTIES = [];
-  let Q = { credit: null, status: new Set(), years: new Set(), tenancy: new Set(), construction: new Set(), counties: new Set(), s8: new Set(), terms: [], understood: [] };
+  let Q = { state: null, credit: null, status: new Set(), years: new Set(), tenancy: new Set(), construction: new Set(), counties: new Set(), s8: new Set(), terms: [], understood: [] };
   function parseQuery(q) {
-    const out = { credit: null, status: new Set(), years: new Set(), tenancy: new Set(), construction: new Set(), counties: new Set(), s8: new Set(), terms: [], understood: [] };
+    const out = { state: null, credit: null, status: new Set(), years: new Set(), tenancy: new Set(), construction: new Set(), counties: new Set(), s8: new Set(), terms: [], understood: [] };
     let s = " " + q.toLowerCase().replace(/[,;]/g, " ").replace(/\s+/g, " ") + " ";
     const take = (re, fn) => { s = s.replace(re, (m, g1) => { fn(g1); return " "; }); };
+    take(/ (virginia|va) /g, () => { out.state = "VA"; out.understood.push("Virginia"); });
+    take(/ (georgia|ga) /g, () => { out.state = "GA"; out.understood.push("Georgia"); });
     take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
     take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
     take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });
@@ -71,16 +78,19 @@
     take(/ (family) /g, () => { out.tenancy.add("Family"); out.understood.push("Family"); });
     take(/ (new construction|new build) /g, () => { out.construction.add("New construction"); out.understood.push("New construction"); });
     take(/ (rehab|rehabilitation|preservation|acq\/rehab|acquisition) /g, () => { out.construction.add("Rehab / preservation"); out.understood.push("Rehab"); });
+    take(/ (adaptive reuse|adaptive|conversion) /g, () => { out.construction.add("Adaptive reuse"); out.understood.push("Adaptive reuse"); });
+    take(/ (supportive|psh|homeless) /g, () => { out.tenancy.add("Supportive"); out.understood.push("Supportive"); });
     take(/ (section 8|sec 8|hap|hap contract) /g, () => { out.s8.add("hap"); out.understood.push("HAP contract"); });
     take(/ (pbra) /g, () => { out.s8.add("pbra"); out.understood.push("PBRA"); });
     for (const c of COUNTIES) {
       const re = new RegExp(" " + c.toLowerCase().replace(/[^a-z ]/g, "") + "( county| co\\.?)? ", "g");
-      if (re.test(s)) { s = s.replace(re, " "); out.counties.add(c); out.understood.push(c + " County"); }
+      if (re.test(s)) { s = s.replace(re, " "); out.counties.add(c); out.understood.push(countyLabel(c)); }
     }
     out.terms = s.trim().split(/\s+/).filter(Boolean);
     return out;
   }
   function matchesQ(r) {
+    if (Q.state && r.state !== Q.state) return false;
     if (Q.credit && (Q.credit === "twin" ? !r.twin : r.credit !== Q.credit)) return false;
     if (Q.status.size && !Q.status.has(r.status)) return false;
     if (Q.years.size && !Q.years.has(r.year)) return false;
@@ -103,10 +113,12 @@
   // ---------- filtering ----------
   function depthOf(r) { return r.data_depth && r.data_depth.startsWith("Full") ? "full" : "list"; }
   function searchBlob(r) {
-    return [r.name, r.city, r.county, r.app_no, r.developer_list, r.applicant_org, r.owner_entity, r.owner_principal,
-            r.equity_investor, r.ddf_payee].filter(Boolean).join(" ").toLowerCase();
+    return [r.name, r.city, r.county, r.app_no, r.developer, r.developer_list, r.applicant_org, r.owner_entity, r.owner_principal,
+            r.equity_investor, r.ddf_payee, r.general_contractor, r.management_company, r.architect]
+      .filter(Boolean).join(" ").toLowerCase();
   }
   function matches(r, skip) {
+    if (skip !== "state" && S.state !== "all" && r.state !== S.state) return false;
     if (skip !== "credit" && S.credit !== "all") {
       if (S.credit === "twin" ? !r.twin : r.credit !== S.credit) return false;
     }
@@ -159,7 +171,7 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "chip is-on";
-      b.innerHTML = `${esc(c)} <span class="x" aria-label="Remove">×</span>`;
+      b.innerHTML = `${esc(countyLabel(c))} <span class="x" aria-label="Remove">×</span>`;
       b.addEventListener("click", () => { S.counties.delete(c); apply(); });
       box.appendChild(b);
     }
@@ -178,7 +190,8 @@
       const d = document.createElement("div");
       d.className = "menu-item" + (i === 0 ? " is-first" : "");
       d.setAttribute("role", "option");
-      d.innerHTML = `<span>${esc(c)}</span><span class="n">${(counts.get(c) || 0).toLocaleString()}</span>`;
+      d.dataset.value = c;
+      d.innerHTML = `<span>${esc(countyLabel(c))}</span><span class="n">${(counts.get(c) || 0).toLocaleString()}</span>`;
       d.addEventListener("mousedown", (e) => { e.preventDefault(); pickCounty(c); });
       menu.appendChild(d);
     });
@@ -232,10 +245,14 @@
   }
   function renderRail() {
     $("#credit").querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.credit));
+    $("#state").querySelectorAll("button").forEach((b) => {
+      b.classList.toggle("is-on", b.dataset.v === S.state);
+      if (b.dataset.v !== "all") b.querySelector(".n").textContent = countWhere("state", (r) => r.state === b.dataset.v).toLocaleString();
+    });
     renderChips($("#f-status"), "status", STATUSES, (r) => r.status, ["Awarded", "Not awarded", "Applied", "Pending", "Withdrawn"]);
     renderYears();
     renderChips($("#f-tenancy"), "tenancy", TENANCY, (r) => r.tenancy_norm || "");
-    renderChips($("#f-construction"), "construction", CONSTRUCTION, (r) => r.construction_norm || "", ["New construction", "Rehab", "Mixed"]);
+    renderChips($("#f-construction"), "construction", CONSTRUCTION, (r) => r.construction_norm || "", ["New construction", "Rehab", "Adaptive reuse", "Mixed"]);
     renderChips($("#f-depth"), "depth", DEPTH.map((d) => d[0]), depthOf, DEPTH.map((d) => d[1]));
     // Section 8 chips count records having that property (a record can have both)
     const s8el = $("#f-s8");
@@ -255,20 +272,22 @@
     renderDeveloper();
     $("#sort").value = S.sort;
     if ($("#q").value !== S.q) $("#q").value = S.q;
-    const active = S.credit !== "all" || S.status.size || S.year.size || S.tenancy.size || S.construction.size ||
+    const active = S.state !== "all" || S.credit !== "all" || S.status.size || S.year.size || S.tenancy.size || S.construction.size ||
       S.depth.size || S.s8.size || S.counties.size || S.developers.size || S.q;
     $("#clear").classList.toggle("is-active", !!active);
   }
 
   // ---------- list ----------
   const fmtUnits = (n) => (n ? `${Math.round(n).toLocaleString()} units` : "");
+  // The agency's score where there is one (DCA score, Virginia Housing's ranking score), else the applicant's own
+  const scoreOf = (r) => r.dca_score ?? r.ranking_score ?? r.self_score ?? null;
   function statusClass(s) { return "st " + (s === "Awarded" ? "status-awarded" : s === "Not awarded" || s === "Withdrawn" ? "status-not" : "status-pending"); }
   function sortRows(rows) {
     const by = S.sort;
     return rows.sort((a, b) => {
       if (by === "name") return (a.name || "").localeCompare(b.name || "");
       if (by === "units") return (b.total_units || 0) - (a.total_units || 0);
-      if (by === "score") return (b.dca_score || -1) - (a.dca_score || -1);
+      if (by === "score") return (scoreOf(b) ?? -1) - (scoreOf(a) ?? -1);
       return b.year - a.year || (a.name || "").localeCompare(b.name || "");
     });
   }
@@ -298,7 +317,9 @@
       a.className = "row";
       a.href = `property.html?id=${encodeURIComponent(r.id)}`;
       a.dataset.id = r.id;
-      const place = [r.city, r.county ? r.county + " County" : null].filter(Boolean).join(", ");
+      // Virginia's independent cities: "Richmond, VA", not "Richmond, Richmond City, VA"
+      const pn = Atlas.placeName(r);
+      const place = [r.city, pn && r.city && pn === r.city + " City" ? null : pn, r.state].filter(Boolean).join(", ");
       const credit = r.credit === "9%" ? "tag tag-9" : "tag tag-4";
       a.innerHTML = `<div><span class="row-name">${esc(r.name)}</span> <span class="row-place">${esc(place)}</span></div>
         <div class="row-meta"><span class="${credit}">${r.year} ${r.credit}</span>${r.twin ? '<span class="tag tag-twin">twin</span>' : ""}<span class="${statusClass(r.status)}">${esc(r.status === "Pending / unknown" ? "Pending" : r.status)}</span><span>${fmtUnits(r.total_units)}</span>${r.section8 ? `<span class="tag tag-hap" title="HAP contract: ${r.section8.contract_units} units, expires ${esc(r.section8.expires || "")}">HAP</span>` : r.pbra_claimed ? '<span class="tag tag-pbra" title="Application claims project-based rental assistance">PBRA</span>' : ""}${r.coord_approx ? '<span class="approx">approx. location</span>' : ""}</div>`;
@@ -332,11 +353,19 @@
       })),
     };
   }
+  // Bounds of the located applications that pass the filters (falls back to every located one)
+  function dataBounds() {
+    const pts = (filtered.length ? filtered : DATA).filter((r) => r.lat && r.lon && !r.coord_approx);
+    if (!pts.length) return null;
+    let w = 180, s = 90, e = -180, n = -90;
+    for (const r of pts) { w = Math.min(w, r.lon); e = Math.max(e, r.lon); s = Math.min(s, r.lat); n = Math.max(n, r.lat); }
+    return [[w, s], [e, n]];
+  }
   function initMap() {
     map = new maplibregl.Map({
       container: "map",
       style: CFG.basemapStyle,
-      bounds: CFG.georgiaBounds,
+      bounds: dataBounds() || CFG.bounds,
       fitBoundsOptions: { padding: 20 },
       attributionControl: { compact: true },
     });
@@ -489,12 +518,21 @@
       S.credit = b.dataset.v;
       apply();
     });
+    $("#state").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b || b.dataset.v === S.state) return;
+      S.state = b.dataset.v;
+      apply();
+      // move the map to the state picked (or to everything)
+      const bb = dataBounds();
+      if (mapReady && bb) map.fitBounds(bb, { padding: 30, duration: 600 });
+    });
     const ci = $("#f-county");
     ci.addEventListener("input", () => countyMenu(ci.value));
     ci.addEventListener("focus", () => countyMenu(ci.value));
     ci.addEventListener("blur", () => setTimeout(() => { $("#county-menu").hidden = true; }, 120));
     ci.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") { const first = $("#county-menu .menu-item.is-first span"); if (first && !$("#county-menu").hidden) { e.preventDefault(); pickCounty(first.textContent); } }
+      if (e.key === "Enter") { const first = $("#county-menu .menu-item.is-first"); if (first && !$("#county-menu").hidden) { e.preventDefault(); pickCounty(first.dataset.value); } }
       if (e.key === "Escape") { $("#county-menu").hidden = true; ci.blur(); }
       if (e.key === "Backspace" && !ci.value && S.counties.size) { S.counties.delete([...S.counties].sort().pop()); apply(); }
     });
@@ -512,7 +550,7 @@
     $("#q").addEventListener("focus", renderHint);
     $("#q").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; S.q = ""; apply(); } });
     $("#clear").addEventListener("click", () => {
-      S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear(); S.s8.clear();
+      S.state = "all"; S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear(); S.s8.clear();
       S.counties.clear(); S.developers.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = ""; $("#f-dev").value = "";
       apply();
     });
@@ -536,10 +574,13 @@
   readHash();
   wire();
   if (!Atlas.boot()) return;  // signed out: the sign-in card covers the page
-  Atlas.fetchData(CFG.dataFile)
+  Atlas.fetchAll(CFG.dataFiles)
     .then((rows) => {
       DATA = rows;
-      for (const r of DATA) { r._blob = searchBlob(r); r._devkey = Atlas.devKey(Atlas.developerOf(r)); }
+      for (const r of DATA) {
+        r._blob = searchBlob(r); r._devkey = Atlas.devKey(Atlas.developerOf(r));
+        if (r.county && !CLABEL.has(r.county)) CLABEL.set(r.county, `${Atlas.placeName(r)}, ${r.state}`);
+      }
       DEVS = Atlas.developers(DATA);
       COUNTIES = [...new Set(DATA.map((r) => r.county).filter(Boolean))].sort((a, b) => b.length - a.length);
       apply();

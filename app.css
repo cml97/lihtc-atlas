@@ -138,6 +138,8 @@ body.atlas .top, body.atlas .filters { flex: none; }
 .segmented button + button { border-left: 1px solid var(--line-strong); }
 .segmented button:hover { background: var(--panel-2); }
 .segmented button.is-on { background: var(--accent); color: #fff; }
+.segmented .n { font-size: 12px; color: var(--ink-3); display: inline-block; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.segmented button.is-on .n { color: rgba(255,255,255,0.75); }
 
 .checks { display: flex; flex-direction: column; gap: 2px; }
 .check {
@@ -372,6 +374,9 @@ table.t .small { font-size: 12px; line-height: 1.35; margin-top: 2px; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 
 .kv { display: grid; grid-template-columns: 200px 1fr; gap: 6px 16px; }
+.sec h3.sub { font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 16px 0 8px; }
+.half-tables { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-start; }
+table.t.t-half { width: auto; min-width: 220px; }
 .kv dt { color: var(--ink-2); }
 .kv dd { margin: 0; }
 .kv dd.muted { color: var(--ink-3); }

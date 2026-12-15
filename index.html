@@ -17,11 +17,11 @@
 <header class="top">
   <div class="brand">
     <a href="index.html" class="wordmark"><img src="favicon.svg" alt="" width="20" height="20">LIHTC Applicant Atlas</a>
-    <span class="brand-scope">Georgia pilot</span>
+    <span class="brand-scope">Georgia and Virginia</span>
   </div>
   <label class="search">
     <span class="visually-hidden">Search</span>
-    <input id="q" type="search" placeholder="Search a name, developer or number, or filter: awarded 9% Fulton 2024 senior" autocomplete="off">
+    <input id="q" type="search" placeholder="Search a name, developer or number, or filter: awarded 9% Richmond 2025 senior" autocomplete="off">
     <div id="q-hint" class="q-hint" hidden></div>
   </label>
   <div class="top-right">
@@ -36,6 +36,14 @@
 </header>
 
 <div id="filters" class="filters" aria-label="Filters">
+  <div class="fgroup">
+    <span class="flabel">State</span>
+    <div class="segmented" id="state" role="group" aria-label="State">
+      <button type="button" data-v="all" class="is-on">All</button>
+      <button type="button" data-v="GA">Georgia <span class="n"></span></button>
+      <button type="button" data-v="VA">Virginia <span class="n"></span></button>
+    </div>
+  </div>
   <div class="fgroup">
     <span class="flabel">Credit</span>
     <div class="segmented" id="credit" role="group" aria-label="Credit type">
@@ -78,11 +86,11 @@
         <option value="year">Newest round</option>
         <option value="name">Name</option>
         <option value="units">Units</option>
-        <option value="score">DCA score</option>
+        <option value="score">Score</option>
       </select></label>
     </div>
     <ol id="list" class="list"></ol>
-    <p class="list-foot">Application figures are as submitted by each applicant to Georgia DCA, not underwritten or final numbers.</p>
+    <p class="list-foot">Application figures are as submitted by each applicant to Georgia DCA or Virginia Housing, not underwritten or final numbers.</p>
   </section>
 
   <div class="map-wrap">

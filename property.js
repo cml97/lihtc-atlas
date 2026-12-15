@@ -17,11 +17,13 @@
     ddf: "Deferred developer fee", fed_grant: "Federal grant", state_local_grant: "State, local or private grant",
     foundation_govt: "Foundation, charity or other government", bond_earnings_te: "Investment earnings (tax-exempt bonds)",
     bond_earnings_taxable: "Investment earnings (taxable bonds)", operating_income: "Income from operations", other: "Other",
+    perm: "Permanent loan", grant: "Grant", sponsor_equity: "Other owner equity",
   };
   const SRC_COLOR = {
     perm_a: "#081937", perm_b: "#2b3a57", perm_c: "#51607b",
     fed_equity: "#3b7f83", state_equity: "#6aa5a8", historic_equity: "#a6cdcf",
     ddf: "#c9ced6", fed_grant: "#dde1e6", state_local_grant: "#e4e8ec", foundation_govt: "#ebeef1", other: "#f0f2f4",
+    perm: "#6f7d96", grant: "#e4e8ec", sponsor_equity: "#d3d8df",
   };
 
   function statusPill(s) {
@@ -29,20 +31,27 @@
     return `<span class="status-pill ${cls}">${esc(s)}</span>`;
   }
 
+  const STATE = (r) => (CFG.states && CFG.states[r.state]) || { name: r.state, agency: "the state agency" };
+  const fullAddr = (r) => [r.street, r.city, r.zip ? `${r.state} ${r.zip}` : r.state].filter(Boolean).join(", ");
+
   function header(r) {
-    const addr = [r.street, r.city, r.zip ? "GA " + r.zip : "GA"].filter(Boolean).join(", ");
+    const addr = fullAddr(r);
     const dev = Atlas.developerOf(r);
+    const place = Atlas.placeName(r);
     const gmaps = r.lat ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lon}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+    const score = r.dca_score != null ? `<span>DCA score <b>${r.dca_score}</b></span>`
+      : r.ranking_score != null ? `<span>Virginia Housing score <b>${r.ranking_score}</b></span>`
+      : r.self_score != null ? `<span>Self score <b>${r.self_score}</b></span>` : "";
     return `<div class="prop-head">
       <div class="prop-title">
         <h1>${esc(r.name)}</h1>
-        <div class="prop-addr">${esc(addr)}${r.county ? ` (${esc(r.county)} County)` : ""}${r.coord_approx ? " <span class='muted'>, location approximate</span>" : ""}</div>
+        <div class="prop-addr">${esc(addr)}${place ? ` (${esc(place)})` : ""}${r.coord_approx ? " <span class='muted'>, location approximate</span>" : ""}</div>
         ${dev ? `<div class="prop-dev">Developer ${devLink(dev)}</div>` : ""}
         <div class="prop-tags">
           ${statusPill(r.status)}
           <span class="tag ${r.credit === "9%" ? "tag-9" : "tag-4"}">${r.year} ${r.credit}</span>${r.twin ? '<span class="tag tag-twin">twin</span>' : ""}
-          <span>Application <b>${esc(r.app_no)}</b></span>
-          ${r.dca_score != null ? `<span>DCA score <b>${r.dca_score}</b></span>` : r.self_score != null ? `<span>Self score <b>${r.self_score}</b></span>` : ""}
+          ${r.app_no ? `<span>Application <b>${esc(r.app_no)}</b></span>` : ""}
+          ${score}
           ${r.tenancy ? `<span>${esc(r.tenancy === "HFOP" ? "HFOP (housing for older persons)" : r.tenancy)}</span>` : ""}
           ${r.construction ? `<span>${esc(r.construction)}</span>` : ""}
           ${r.total_units ? `<span><b>${int(r.total_units)}</b> units</span>` : ""}
@@ -56,9 +65,19 @@
     </div>`;
   }
   function depthNote(r) {
-    const depthFull = r.data_depth && r.data_depth.startsWith("Full");
-    return `<section class="sec depth-note"><b>${depthFull ? "Full application" : "DCA list only"}</b>
-      ${depthFull ? "Figures are as submitted by the applicant in DCA's core application, not underwritten or final. DCA blanks the ownership tab in every public file." : "DCA did not post a core application for this deal; only the application and award list fields are available."}</section>`;
+    const full = r.data_depth && r.data_depth.startsWith("Full");
+    let title, text;
+    if (r.state === "VA") {
+      title = full ? "Full application" : r.data_depth && r.data_depth.startsWith("Scanned") ? "Scanned application" : "Rankings only";
+      text = full ? "Figures are as submitted by the applicant in Virginia Housing's Application for Reservation, not underwritten or final. 4% bond applications may have changed before the 42M letter."
+        : title === "Scanned application" ? "Virginia Housing posted this application as a scan with no text, so its figures were not extracted. Open the source file for the details."
+        : "Virginia Housing ranked this application but did not post it; only the rankings fields are available.";
+    } else {
+      title = full ? "Full application" : "DCA list only";
+      text = full ? "Figures are as submitted by the applicant in DCA's core application, not underwritten or final. DCA blanks the ownership tab in every public file."
+        : "DCA did not post a core application for this deal; only the application and award list fields are available.";
+    }
+    return `<section class="sec depth-note"><b>${title}</b> ${text}</section>`;
   }
   function minimap(r) {
     if (!r.lat || !window.maplibregl) return;
@@ -73,7 +92,7 @@
     const items = [
       ["Total units", int(r.total_units), r.li_units != null ? `${int(r.li_units)} low-income` : null],
       ["Credits requested", money(r.credits_requested), "annual"],
-      ["Credits awarded", money(r.credits_awarded), r.credits_awarded ? "annual" : null],
+      ["Credits awarded", money(r.credits_awarded), r.credits_awarded ? (r.award_note ? `annual, ${r.award_note}` : r.award_partial ? "annual, partial award" : "annual") : null],
       ["Bond amount", money(r.bond_amount), null],
       ["Total development cost", money(r.tdc), null],
       ["TDC per unit", money(r.tdc_per_unit), null],
@@ -82,10 +101,15 @@
       ["Net operating income", money(r.noi), r.dcr != null ? `${r.dcr.toFixed(2)} DCR` : null],
       ["Developer fee", money(r.developer_fee), r.ddf_detail && r.ddf_detail.amount ? `${money(r.ddf_detail.amount)} deferred` : null],
       // DCA's template quotes the combined federal + state price per $1 of federal credit; show the federal price first.
-      ...(r.equity_price_federal != null
+      // Virginia's quotes the federal price alone (state HOTC credits are priced separately).
+      ...(r.state === "VA"
+        ? (r.equity_price != null ? [["Federal credit price", "$" + r.equity_price.toFixed(2), r.hotc && r.hotc.price ? `per $1 of credit; HOTC $${r.hotc.price.toFixed(2)}` : "per $1 of credit"]] : [])
+        : r.equity_price_federal != null
         ? [["Federal credit price", "$" + r.equity_price_federal.toFixed(2), r.equity_price != null && r.equity_price > r.equity_price_federal ? `plus state credit $${(r.equity_price - r.equity_price_federal).toFixed(2)}, $${r.equity_price.toFixed(2)} combined` : "per $1 of credit"]]
         : r.equity_price != null ? [["Equity price, combined", "$" + r.equity_price.toFixed(2), "federal and state credits per $1 of federal credit"]] : []),
-      ["Average income", r.avg_income_pct != null ? r.avg_income_pct + "% AMI" : null, r.set_aside_election],
+      ["State credits (HOTC)", r.hotc && r.hotc.credits ? money(r.hotc.credits) : null, r.hotc_status ? `annual, ${r.hotc_status.toLowerCase()}` : "annual"],
+      r.avg_income_pct != null ? ["Average income", r.avg_income_pct + "% AMI", r.set_aside_election]
+        : ["Income averaging", r.avg_income ? "Yes" : null, "average income test elected"],
     ].filter((x) => x[1] != null);
     if (!items.length) return "";
     return `<section class="sec"><h2>Key figures<small>as submitted</small></h2><dl class="figures">${
@@ -93,9 +117,28 @@
     }</dl></section>`;
   }
 
+  const brLabel = (b) => (b === "0BR" ? "Studio" : b.replace("BR", " BR"));
+  // Virginia applications whose Unit Details page was printed as an image: bedrooms and income levels separately
+  function unitMixSplit(r) {
+    const br = r.unit_mix_by_bedroom, inc = r.income_levels;
+    if (!br && !inc) return "";
+    const tbl = (head, obj, label) => `<table class="t t-half"><thead><tr><th>${head}</th><th class="n">Units</th></tr></thead><tbody>${
+      Object.entries(obj).map(([k, n]) => `<tr><td>${esc(label(k))}</td><td class="n">${int(n)}</td></tr>`).join("")}</tbody></table>`;
+    const incLabel = (k) => (k === "Mkt" ? "Market rate" : k === ">60" ? "Above 60% AMI" : k === "30" && r.state === "VA" ? "30% AMI or less" : `${k}% AMI`);
+    return `<section class="sec"><h2>Unit mix<small>by bedrooms and by income level; the application's unit grid is an image</small></h2>
+      <div class="half-tables">${br ? tbl("Bedrooms", br, brLabel) : ""}${inc ? tbl("Income level", inc, incLabel) : ""}</div></section>`;
+  }
+  // Virginia's unit grid: one row per unit type with size and proposed rent
+  function unitRents(r) {
+    const d = r.unit_details;
+    if (!d || !d.length) return "";
+    const rows = d.map((u) => `<tr><td>${esc(u.type)}</td><td>${esc(u.target)}</td><td class="n">${int(u.units)}</td><td class="n">${u.sf ? int(u.sf) : ""}</td><td class="n">${u.rent ? money(u.rent) : ""}</td><td class="n muted">${u.rent && u.sf ? "$" + (u.rent / u.sf).toFixed(2) : ""}</td></tr>`).join("");
+    return `<section class="sec"><h2>Rents<small>proposed monthly rent per unit, as submitted</small></h2>
+      <table class="t"><thead><tr><th>Unit type</th><th>Target</th><th class="n">Units</th><th class="n">Sq ft</th><th class="n">Rent</th><th class="n">Per sq ft</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  }
   function unitMix(r) {
     const mix = r.unit_mix;
-    if (!mix || !Object.keys(mix).length) return "";
+    if (!mix || !Object.keys(mix).length) return unitMixSplit(r);
     const amis = new Set(), brs = new Set();
     const cell = {};
     for (const [k, n] of Object.entries(mix)) {
@@ -106,8 +149,7 @@
     const amiOrder = (a) => (isNaN(parseFloat(a)) ? 1000 + a.length : parseFloat(a));
     const A = [...amis].sort((x, y) => amiOrder(x) - amiOrder(y));
     const B = [...brs].sort((x, y) => parseInt(x) - parseInt(y));
-    const amiLabel = (a) => (isNaN(parseFloat(a)) ? (a === "N/A-CS" ? "Common space" : a) : `${parseFloat(a)}% AMI`);
-    const brLabel = (b) => (b === "0BR" ? "Studio" : b.replace("BR", " BR"));
+    const amiLabel = (a) => (isNaN(parseFloat(a)) ? (a === "N/A-CS" ? "Common space" : a === "Mkt" ? "Market" : a) : `${parseFloat(a)}% AMI`);
     let total = 0;
     const colTot = {};
     const rows = B.map((b) => {
@@ -117,7 +159,7 @@
       return `<tr><td>${brLabel(b)}</td>${tds}<td class="n">${t}</td></tr>`;
     }).join("");
     const mismatch = r.check_flags && r.check_flags.includes("unit_mix_ne_total");
-    return `<section class="sec"><h2>Unit mix<small>${total} units in the rent schedule</small></h2>
+    return `<section class="sec"><h2>Unit mix<small>${total} units in the ${r.state === "VA" ? "unit grid" : "rent schedule"}</small></h2>
       <table class="t"><thead><tr><th>Bedrooms</th>${A.map((a) => `<th class="n">${esc(amiLabel(a))}</th>`).join("")}<th class="n">Total</th></tr></thead>
       <tbody>${rows}<tr class="total"><td>Total</td>${A.map((a) => `<td class="n">${colTot[a] || 0}</td>`).join("")}<td class="n">${total}</td></tr></tbody></table>
       ${r.pbra_units ? `<p>${int(r.pbra_units)} units with project-based rental assistance.</p>` : ""}
@@ -150,6 +192,7 @@
       ${r.tdc ? `<tr><td>Total development cost</td><td></td><td class="n">${money(r.tdc)}</td><td colspan="5" class="muted">${gap != null && Math.abs(gap) >= 1 ? (gap > 0 ? "surplus " : "shortage ") + money(Math.abs(gap)) : "balances"}</td></tr>` : ""}</tbody></table>
       ${flagged ? `<p class="check-note">The lines above add to ${money(total)} but the application's own total permanent financing is ${money(r.sources_total_template)}; a line was missed in extraction. Check the source file.</p>` : unbalanced ? `<p class="check-note">As submitted, permanent sources differ from total development cost by ${money(Math.abs(gap))} (the application's own surplus/shortage line).</p>` : ""}
       ${(r.gov_sources || []).length ? `<p>Government sources checked on the application: ${r.gov_sources.map(esc).join("; ")}.</p>` : ""}
+      ${r.gov_funds && Object.keys(r.gov_funds).length ? `<p>Government funds in the financing: ${Object.entries(r.gov_funds).map(([k, v]) => `${esc(k)} ${money(v)}`).join("; ")}.</p>` : ""}
     </section>`;
   }
 
@@ -163,8 +206,19 @@
     ["Utilities", "sub_utilities", ["electricity", "gas", "water_sewer", "trash", "internet"], { electricity: "Electricity", gas: "Gas", water_sewer: "Water and sewer", trash: "Trash", internet: "Internet" }],
     ["Taxes and insurance", "sub_taxes_insurance", ["real_estate_taxes", "insurance", "payroll_taxes_benefits"], { real_estate_taxes: "Real estate taxes", insurance: "Insurance", payroll_taxes_benefits: "Payroll taxes and benefits" }],
   ];
+  // Virginia's budget page groups lines differently; its management fee sits inside Administrative.
+  const OPEX_GROUPS_VA = [
+    ["Administrative", "sub_admin", ["management_fee", "office_salaries", "mgmt_salaries", "staff_unit", "office_supplies", "office_apartment", "advertising", "legal", "auditing", "bookkeeping", "telephone", "monitoring_fee", "misc_admin"],
+      { management_fee: "Management fee", office_salaries: "Office salaries", mgmt_salaries: "Manager salaries", staff_unit: "Staff unit", office_supplies: "Office supplies", office_apartment: "Office or model unit", advertising: "Advertising", legal: "Legal", auditing: "Auditing", bookkeeping: "Bookkeeping", telephone: "Telephone", monitoring_fee: "Tax credit monitoring", misc_admin: "Other" }],
+    ["Utilities", "sub_utilities", ["electricity", "gas", "water", "sewer", "fuel_oil"], { electricity: "Electricity", gas: "Gas", water: "Water", sewer: "Sewer", fuel_oil: "Fuel oil" }],
+    ["Operating and maintenance", "sub_maintenance", ["repairs_material", "repairs_contract", "janitor_payroll", "janitor_supplies", "janitor_contract", "grounds_payroll", "grounds_supplies", "grounds_contract", "security", "trash", "extermination", "elevator", "hvac", "pool", "snow", "decorating_payroll", "decorating_contract", "decorating_supplies", "misc_maintenance"],
+      { repairs_material: "Repairs, materials", repairs_contract: "Repairs, contract", janitor_payroll: "Janitor payroll", janitor_supplies: "Janitor supplies", janitor_contract: "Janitor contract", grounds_payroll: "Grounds payroll", grounds_supplies: "Grounds supplies", grounds_contract: "Grounds contract", security: "Security", trash: "Trash", extermination: "Extermination", elevator: "Elevator", hvac: "Heating and cooling", pool: "Pool", snow: "Snow removal", decorating_payroll: "Decorating payroll", decorating_contract: "Decorating contract", decorating_supplies: "Decorating supplies", misc_maintenance: "Other" }],
+    ["Taxes and insurance", "sub_taxes_insurance", ["real_estate_taxes", "insurance", "payroll_taxes", "health_insurance", "workers_comp", "fidelity_bond", "other_insurance", "misc_taxes"],
+      { real_estate_taxes: "Real estate taxes", insurance: "Property and liability insurance", payroll_taxes: "Payroll taxes", health_insurance: "Health insurance and benefits", workers_comp: "Workers' compensation", fidelity_bond: "Fidelity bond", other_insurance: "Other insurance", misc_taxes: "Other taxes" }],
+  ];
   function operating(r) {
     const ox = r.opex, pf = r.proforma || {};
+    const va = r.state === "VA";
     if (!ox && !pf.noi && !r.gross_rent_annual) return "";
     const u = r.total_units || null;
     const per = (v) => (u && v != null ? `<td class="n muted">${money(v / u)}</td>` : "<td></td>");
@@ -175,14 +229,14 @@
     if (pf.vacancy != null) rows += line("Vacancy allowance", pf.vacancy);
     if (pf.egi != null) rows += line("Effective gross income", pf.egi, "total");
     if (ox) {
-      for (const [name, subKey, keys, labels] of OPEX_GROUPS) {
+      for (const [name, subKey, keys, labels] of va ? OPEX_GROUPS_VA : OPEX_GROUPS) {
         const sub = ox[subKey];
-        const items = keys.filter((k) => ox[k] != null);
+        const items = keys.filter((k) => ox[k] != null && (!va || ox[k] !== 0));
         if (sub == null && !items.length) continue;
         const detail = items.map((k) => `${labels[k]} ${money(ox[k])}`).join(", ");
         rows += `<tr><td>${name}${detail ? `<div class="muted small">${esc(detail)}</div>` : ""}</td><td class="n">${money(sub != null ? sub : items.reduce((a, k) => a + ox[k], 0))}</td>${per(sub != null ? sub : items.reduce((a, k) => a + ox[k], 0))}</tr>`;
       }
-      rows += line("Management fee", ox.management_fee);
+      if (!va) rows += line("Management fee", ox.management_fee);
       rows += line("Total operating expenses", ox.total_operating, "total");
       rows += line("Replacement reserve", ox.replacement_reserve);
       rows += line("Total annual expenses", ox.total_annual, "total");
@@ -208,6 +262,10 @@
     ["sub_local_fees", "Local government fees"], ["sub_permanent_financing", "Permanent financing fees"],
     ["sub_dca_fees", "DCA fees"], ["sub_equity_costs", "Equity costs"], ["sub_developer_fee", "Developer fee"],
     ["sub_reserves", "Start-up and reserves"], ["sub_other", "Other costs"],
+    // Virginia's Development Summary groups
+    ["acquisition", "Acquisition"], ["improvements", "Construction (improvements)"],
+    ["gc_overhead_profit", "Contractor general requirements, overhead and profit"], ["other_contract", "Other contract costs"],
+    ["owner_costs", "Owner costs (soft costs, financing, reserves)"], ["developer_fee", "Developer fee"],
   ];
   function development(r) {
     const u = r.uses;
@@ -232,8 +290,8 @@
   }
   function deferredFee(r) {
     const d = r.ddf_detail, u = r.uses || {}, pf = r.proforma || {};
-    if (!d || (!d.amount && !u.sub_developer_fee)) return "";
-    const fee = u.sub_developer_fee;
+    const fee = u.sub_developer_fee ?? u.developer_fee ?? r.developer_fee;
+    if (!d || (!d.amount && !fee)) return "";
     const rows = [
       ["Total developer fee", fee != null ? money(fee) : null],
       ["Deferred", d.amount != null ? `${money(d.amount)}${fee ? ` (${(100 * d.amount / fee).toFixed(0)}% of the fee)` : d.pct_of_fee != null ? ` (${(100 * d.pct_of_fee).toFixed(0)}% of the fee)` : ""}` : null],
@@ -271,35 +329,54 @@
       ["Deferred fee payee", r.ddf_payee ? esc(r.ddf_payee) : null],
       ["Bond issuer", r.bond_issuer ? esc(r.bond_issuer) : null],
       ["Non-profit", r.nonprofit ? esc(r.nonprofit) : null],
+      ["Sponsor (rankings)", r.ranking_sponsor && Atlas.devKey(r.ranking_sponsor) !== Atlas.devKey(Atlas.developerOf(r)) ? esc(r.ranking_sponsor) : null],
     ]);
-    return `<section class="sec"><h2>Parties</h2>${body || "<p class='muted'>No party names in the public file.</p>"}</section>`;
+    // Virginia's application names the whole development team
+    const roleName = (t) => (t.role.startsWith("Other") ? (t.role_detail || "Other") : t.role === "Management Entity" ? "Management" : t.role);
+    const team = (r.team || []).filter((t) => t.firm || t.person).map((t) => [roleName(t),
+      `${qLink(t.firm || t.person)}${t.firm && t.person ? ` <span class="muted">(${esc(t.person)})</span>` : ""}${t.related ? ' <span class="muted">related party</span>' : ""}`]);
+    const teamHtml = team.length ? `<h3 class="sub">Development team</h3>${kvHtml(team)}` : "";
+    return `<section class="sec"><h2>Parties</h2>${body || "<p class='muted'>No party names in the public file.</p>"}${teamHtml}</section>`;
   }
   function developerDeals(r, all) {
     const key = Atlas.devKey(Atlas.developerOf(r));
     if (!key) return "";
     const others = all.filter((x) => x.id !== r.id && Atlas.devKey(Atlas.developerOf(x)) === key).sort((a, b) => b.year - a.year || (a.name || "").localeCompare(b.name || ""));
     const name = Atlas.developerOf(r);
-    if (!others.length) return `<section class="sec"><h2>Other applications by ${esc(name)}</h2><p class="muted">None in Georgia since 2022.</p></section>`;
-    const rows = others.map((x) => `<tr><td><a href="property.html?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td>${esc(x.city || "")}${x.county ? `, ${esc(x.county)}` : ""}</td><td class="n">${x.year} ${x.credit}</td><td><span class="status-pill ${x.status === "Awarded" ? "awarded" : x.status === "Not awarded" || x.status === "Withdrawn" ? "not" : "pending"}">${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}</span></td><td class="n">${int(x.total_units) || ""}</td></tr>`).join("");
-    return `<section class="sec"><h2>Other applications by ${esc(name)}<small>${others.length} in Georgia since 2022</small></h2>
+    if (!others.length) return `<section class="sec"><h2>Other applications by ${esc(name)}</h2><p class="muted">None in the atlas (Georgia since 2022, Virginia since 2023).</p></section>`;
+    const rows = others.map((x) => `<tr><td><a href="property.html?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td>${esc([x.city, Atlas.placeName(x), x.state].filter(Boolean).join(", "))}</td><td class="n">${x.year} ${x.credit}</td><td><span class="status-pill ${x.status === "Awarded" ? "awarded" : x.status === "Not awarded" || x.status === "Withdrawn" ? "not" : "pending"}">${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}</span></td><td class="n">${int(x.total_units) || ""}</td></tr>`).join("");
+    const states = [...new Set(others.map((x) => STATE(x).name))].join(" and ");
+    return `<section class="sec"><h2>Other applications by ${esc(name)}<small>${others.length} in ${esc(states)}</small></h2>
       <table class="t"><thead><tr><th>Property</th><th>Where</th><th class="n">Round</th><th>Status</th><th class="n">Units</th></tr></thead><tbody>${rows}</tbody></table>
       <p><a href="index.html#dev=${encodeURIComponent(key)}">Show all of them on the map</a></p></section>`;
   }
 
   function site(r) {
+    const yes = (v) => (v === true ? "Yes" : v === false ? "No" : v);
     const body = kv([
       ["Set-aside", r.set_aside],
       ["Credit election", r.set_aside_election],
-      ["Geographic pool", r.pool],
+      [r.state === "VA" ? "Credit pool" : "Geographic pool", r.pool],
+      ["Bond deal type", r.te_type],
+      ["Final rankings pools", r.ranking_pools && r.ranking_pools.length > 1 ? r.ranking_pools.filter(Boolean).join(", then ") : null],
       ["Activity for scoring", r.activity_scoring],
       ["Construction", r.construction],
       ["Building types", r.building_types],
-      ["Qualified census tract", r.qct],
-      ["Difficult development area", r.dda],
+      ["Buildings", r.buildings],
+      ["Stories", r.stories],
+      ["Floor area", r.floor_area_sf ? int(r.floor_area_sf) + " sq ft" : null],
+      ["Historic rehab credits", r.historic ? "Eligible" : null],
+      ["Qualified census tract", yes(r.qct)],
+      ["Difficult development area", yes(r.dda)],
+      ["Revitalization area", r.revitalization_area ? "Yes" : null],
+      ["Opportunity zone", r.opportunity_zone ? "Yes" : null],
+      ["Census tract", r.census_tract],
       ["USDA rural", r.usda_rural],
+      ["Extended use", r.extended_use_years ? `${r.extended_use_years} years` : null],
       ["Site acreage", r.site_acres != null ? Number(r.site_acres).toFixed(2) : null],
       ["Self score", r.self_score],
       ["DCA score", r.dca_score],
+      ["Virginia Housing score", r.ranking_score],
     ]);
     return body ? `<section class="sec"><h2>Set-asides and site</h2>${body}</section>` : "";
   }
@@ -330,12 +407,22 @@
     return `https://qpublic.net/ga/${county.toLowerCase().replace(/[^a-z]/g, "")}/`;
   }
   function lookup(r) {
-    const addr = [r.street, r.city, "GA", r.zip].filter(Boolean).join(", ");
+    const addr = [r.street, r.city, r.state, r.zip].filter(Boolean).join(", ");
+    const copy = `<br><span class="muted">Paste the address: <span class="addr-copy" title="Click to copy">${esc(addr)}</span></span>`;
+    if (r.state === "VA") {
+      // Virginia's 133 localities each run their own real estate assessment site; search for the right one.
+      const place = Atlas.placeName(r);
+      const g = place ? `https://www.google.com/search?q=${encodeURIComponent(place + " Virginia real estate assessment property search")}` : null;
+      return `<section class="sec lookup"><h2>Look up ownership<small>owner entity is named in the application</small></h2>
+        <ul class="links">
+          ${g ? `<li><a href="${esc(g)}" target="_blank" rel="noopener">Find the ${esc(place)} real estate assessor</a>${r.street ? copy : ""}</li>` : ""}
+          <li><a href="https://cis.scc.virginia.gov/EntitySearch/Index" target="_blank" rel="noopener">Virginia SCC business entity search</a>${r.owner_entity ? `<br><span class="muted">for ${esc(r.owner_entity)}</span>` : ""}</li>
+        </ul></section>`;
+    }
     const a = assessorUrl(r.county);
-    const q = encodeURIComponent(addr);
     return `<section class="sec lookup"><h2>Look up ownership<small>blank in DCA's files</small></h2>
       <ul class="links">
-        ${a ? `<li><a href="${esc(a)}" target="_blank" rel="noopener">${esc(r.county)} County assessor</a><br><span class="muted">Paste the address: <span class="addr-copy" title="Click to copy">${esc(addr)}</span></span></li>` : ""}
+        ${a ? `<li><a href="${esc(a)}" target="_blank" rel="noopener">${esc(Atlas.placeName(r))} assessor</a>${copy}</li>` : ""}
         <li><a href="https://ecorp.sos.ga.gov/BusinessSearch" target="_blank" rel="noopener">Georgia Secretary of State business search</a>${r.owner_entity ? `<br><span class="muted">for ${esc(r.owner_entity)}</span>` : ""}</li>
       </ul></section>`;
   }
@@ -358,6 +445,16 @@
   }
 
   function source(r) {
+    if (r.state === "VA") {
+      return `<section class="sec src"><h2>Source</h2><dl class="kv">
+        ${r.source_url ? `<dt>Application</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">Application for Reservation (PDF)</a>, Virginia Housing</dd>` : ""}
+        ${r.market_study_url ? `<dt>Market study</dt><dd><a href="${esc(r.market_study_url)}" target="_blank" rel="noopener">Market study (PDF)</a></dd>` : ""}
+        ${r.credit === "9%" ? `<dt>Status</dt><dd>${r.ranking_name ? `${r.year} 9% final rankings${r.ranking_name !== r.name ? `, listed as ${esc(r.ranking_name)}` : ""}` : "Not found on the final rankings"}</dd>`
+          : `<dt>Status</dt><dd>Tax-exempt bond application; Virginia Housing does not rank 4% deals${r.hotc_status ? `. State HOTC credits: ${esc(r.hotc_status.toLowerCase())} in the ${r.year} HOTC rankings` : ""}</dd>`}
+        <dt>Coordinates</dt><dd>${esc(r.coord_source || "none")}</dd>
+        <dt>Record depth</dt><dd>${esc(r.data_depth)}</dd>
+      </dl></section>`;
+    }
     const lists = (r.list_files || []).map((f) => f.replace(/_/g, " ").replace(/\.xlsx$/, "")).join("; ");
     return `<section class="sec src"><h2>Source</h2><dl class="kv">
       ${r.source_url ? `<dt>Core application</dt><dd><a href="${esc(r.source_url)}">${esc(r.source_file)}.xlsx</a> (DCA)</dd>` : ""}
@@ -369,14 +466,14 @@
   }
 
   if (!Atlas.boot()) return;
-  Atlas.fetchData(CFG.dataFile)
+  Atlas.fetchAll(CFG.dataFiles)
     .then((all) => {
       const r = all.find((x) => x.id === id);
       if (!r) { $("#prop").innerHTML = `<p class="list-empty">No application with id ${esc(id)}.</p>`; return; }
       document.title = `${r.name} | LIHTC Applicant Atlas`;
       $("#prop").innerHTML = header(r) +
         `<div class="prop-grid"><div class="prop-main">` +
-        figures(r) + unitMix(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + developerDeals(r, all) +
+        figures(r) + unitMix(r) + unitRents(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
         rounds(r, all) +
         `</div><aside class="prop-side">` + depthNote(r) + parties(r) + section8(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;
