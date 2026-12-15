@@ -462,7 +462,8 @@
         ${r.source_url ? `<dt>Application</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">Application for Reservation (PDF)</a>, Virginia Housing</dd>` : ""}
         ${r.market_study_url ? `<dt>Market study</dt><dd><a href="${esc(r.market_study_url)}" target="_blank" rel="noopener">Market study (PDF)</a></dd>` : ""}
         ${r.credit === "9%" ? `<dt>Status</dt><dd>${r.ranking_name ? `${r.year} 9% final rankings${r.ranking_name !== r.name ? `, listed as ${esc(r.ranking_name)}` : ""}` : "Not found on the final rankings"}</dd>`
-          : `<dt>Status</dt><dd>Tax-exempt bond application; Virginia Housing does not rank 4% deals${r.hotc_status ? `. State HOTC credits: ${esc(r.hotc_status.toLowerCase())} in the ${r.year} HOTC rankings` : ""}</dd>`}
+          : `<dt>Status</dt><dd>${r.award_source ? `Awarded: listed in ${esc(r.award_source)}${r.allocation_name && r.allocation_name !== r.name ? `, as ${esc(r.allocation_name)}` : ""}`
+              : "Tax-exempt bond application, not found on Virginia Housing's current allocations list (it drops older properties, and recent rounds are still being processed), so shown as Applied"}${r.hotc_status ? `. State HOTC credits: ${esc(r.hotc_status.toLowerCase())} in the ${r.year} HOTC rankings` : ""}</dd>`}
         <dt>Coordinates</dt><dd>${esc(r.coord_source || "none")}</dd>
         <dt>Record depth</dt><dd>${esc(r.data_depth)}</dd>
       </dl></section>`;
