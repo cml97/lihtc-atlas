@@ -84,5 +84,26 @@ window.Atlas = (function () {
     paintSession();
     return true;
   }
-  return { boot, fetchData, remote: REMOTE };
+  /** Developer identity across files: the applicant organisation (core app) or the developer column (DCA lists),
+      matched on a key that ignores case, punctuation and legal suffixes. */
+  function developerOf(r) { return r.applicant_org || r.developer_list || null; }
+  function devKey(name) {
+    return String(name || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]+/g, " ")
+      .replace(/\b(the|llc|l l c|inc|incorporated|lp|l p|llp|lllp|ltd|co|company|corp|corporation)\b/g, " ")
+      .replace(/\s+/g, " ").trim();
+  }
+  /** key -> { name: most common spelling, n: applications } */
+  function developers(rows) {
+    const m = new Map();
+    for (const r of rows) {
+      const d = developerOf(r); const k = devKey(d);
+      if (!k) continue;
+      const e = m.get(k) || { name: d, n: 0, names: new Map() };
+      e.n++; e.names.set(d, (e.names.get(d) || 0) + 1);
+      m.set(k, e);
+    }
+    for (const e of m.values()) { e.name = [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0]; delete e.names; }
+    return m;
+  }
+  return { boot, fetchData, remote: REMOTE, developerOf, devKey, developers };
 })();

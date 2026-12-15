@@ -7,8 +7,8 @@
   const DEPTH = [["full", "Full application"], ["list", "DCA list only"]];
 
   const S = { credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(),
-              counties: new Set(), depth: new Set(), q: "", sort: "year" };
-  let DATA = [], filtered = [], map, mapReady = false, popup, hot = null;
+              counties: new Set(), developers: new Set(), depth: new Set(), q: "", sort: "year" };
+  let DATA = [], filtered = [], map, mapReady = false, popup, hot = null, DEVS = new Map();
   const $ = (s) => document.querySelector(s);
 
   // ---------- state <-> URL hash ----------
@@ -21,6 +21,7 @@
     S.construction = new Set((p.get("construction") || "").split("|").filter(Boolean));
     S.depth = new Set((p.get("depth") || "").split("|").filter(Boolean));
     S.counties = new Set((p.get("county") || "").split("|").filter(Boolean));
+    S.developers = new Set((p.get("dev") || "").split("|").filter(Boolean));
     S.q = p.get("q") || "";
     S.sort = p.get("sort") || "year";
     S.view = p.get("view");
@@ -34,6 +35,7 @@
     if (S.construction.size) p.set("construction", [...S.construction].join("|"));
     if (S.depth.size) p.set("depth", [...S.depth].join("|"));
     if (S.counties.size) p.set("county", [...S.counties].join("|"));
+    if (S.developers.size) p.set("dev", [...S.developers].join("|"));
     if (S.q) p.set("q", S.q);
     if (S.sort !== "year") p.set("sort", S.sort);
     if (mapReady) {
@@ -42,6 +44,53 @@
     }
     history.replaceState(null, "", "#" + p.toString());
     try { sessionStorage.setItem("atlasHash", location.hash); } catch (e) {}
+  }
+
+  // ---------- the search box understands filters ----------
+  // "awarded 9% fulton 2024 senior oak" -> status Awarded, credit 9%, county Fulton, year 2024, tenancy Senior,
+  // and "oak" searched as text. Recognised words are shown under the box so it is clear what happened.
+  let COUNTIES = [];
+  let Q = { credit: null, status: new Set(), years: new Set(), tenancy: new Set(), construction: new Set(), counties: new Set(), terms: [], understood: [] };
+  function parseQuery(q) {
+    const out = { credit: null, status: new Set(), years: new Set(), tenancy: new Set(), construction: new Set(), counties: new Set(), terms: [], understood: [] };
+    let s = " " + q.toLowerCase().replace(/[,;]/g, " ").replace(/\s+/g, " ") + " ";
+    const take = (re, fn) => { s = s.replace(re, (m, g1) => { fn(g1); return " "; }); };
+    take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
+    take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
+    take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });
+    take(/ (withdrawn) /g, () => { out.status.add("Withdrawn"); out.understood.push("Withdrawn"); });
+    take(/ (4%|4 ?percent|bonds?) /g, () => { out.credit = "4%"; out.understood.push("4%"); });
+    take(/ (9%|9 ?percent|competitive) /g, () => { out.credit = "9%"; out.understood.push("9%"); });
+    take(/ (twins?) /g, () => { out.credit = "twin"; out.understood.push("Twin"); });
+    take(/ (202[2-9]) /g, (y) => { out.years.add(+y); out.understood.push(y); });
+    take(/ (senior|seniors|elderly|hfop|55\+|62\+) /g, () => { out.tenancy.add("Senior"); out.understood.push("Senior"); });
+    take(/ (family) /g, () => { out.tenancy.add("Family"); out.understood.push("Family"); });
+    take(/ (new construction|new build) /g, () => { out.construction.add("New construction"); out.understood.push("New construction"); });
+    take(/ (rehab|rehabilitation|preservation|acq\/rehab|acquisition) /g, () => { out.construction.add("Rehab / preservation"); out.understood.push("Rehab"); });
+    for (const c of COUNTIES) {
+      const re = new RegExp(" " + c.toLowerCase().replace(/[^a-z ]/g, "") + "( county| co\\.?)? ", "g");
+      if (re.test(s)) { s = s.replace(re, " "); out.counties.add(c); out.understood.push(c + " County"); }
+    }
+    out.terms = s.trim().split(/\s+/).filter(Boolean);
+    return out;
+  }
+  function matchesQ(r) {
+    if (Q.credit && (Q.credit === "twin" ? !r.twin : r.credit !== Q.credit)) return false;
+    if (Q.status.size && !Q.status.has(r.status)) return false;
+    if (Q.years.size && !Q.years.has(r.year)) return false;
+    if (Q.tenancy.size && ![...Q.tenancy].some((t) => (r.tenancy_norm || "").startsWith(t))) return false;
+    if (Q.construction.size && !Q.construction.has(r.construction_norm || "")) return false;
+    if (Q.counties.size && !Q.counties.has(r.county)) return false;
+    for (const t of Q.terms) if (!r._blob.includes(t)) return false;
+    return true;
+  }
+  function renderHint() {
+    const h = $("#q-hint");
+    if (!S.q || (!Q.understood.length && !Q.terms.length)) { h.hidden = true; return; }
+    const chips = Q.understood.map((u) => `<span class="q-chip">${esc(u)}</span>`).join("");
+    const text = Q.terms.length ? `searching for <b>${esc(Q.terms.join(" "))}</b>` : "";
+    h.innerHTML = (chips ? `Filtering by ${chips}` : "") + (chips && text ? " and " : "") + text;
+    h.hidden = false;
   }
 
   // ---------- filtering ----------
@@ -60,11 +109,8 @@
     if (skip !== "construction" && S.construction.size && !S.construction.has(r.construction_norm || "")) return false;
     if (skip !== "depth" && S.depth.size && !S.depth.has(depthOf(r))) return false;
     if (skip !== "county" && S.counties.size && !S.counties.has(r.county)) return false;
-    if (skip !== "q" && S.q) {
-      const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
-      const blob = r._blob;
-      for (const t of terms) if (!blob.includes(t)) return false;
-    }
+    if (skip !== "developer" && S.developers.size && !S.developers.has(r._devkey)) return false;
+    if (skip !== "q" && S.q && !matchesQ(r)) return false;
     return true;
   }
   function countWhere(skip, pred) {
@@ -136,6 +182,46 @@
     $("#county-menu").hidden = true;
     apply();
   }
+  // Developer: same control, over normalised developer names
+  function renderDeveloper() {
+    const box = $("#dev-chips");
+    box.innerHTML = "";
+    for (const k of [...S.developers].sort()) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip is-on";
+      b.innerHTML = `${esc((DEVS.get(k) || { name: k }).name)} <span class="x" aria-label="Remove">×</span>`;
+      b.addEventListener("click", () => { S.developers.delete(k); apply(); });
+      box.appendChild(b);
+    }
+    $("#f-dev").placeholder = S.developers.size ? "Add a developer" : "Type a developer";
+  }
+  function devMenu(term) {
+    const menu = $("#dev-menu");
+    const t = term.trim().toLowerCase();
+    const counts = new Map();
+    for (const r of DATA) if (r._devkey && matches(r, "developer")) counts.set(r._devkey, (counts.get(r._devkey) || 0) + 1);
+    const hits = [...DEVS.entries()].filter(([k, e]) => !S.developers.has(k) && (!t || e.name.toLowerCase().includes(t) || k.includes(t)))
+      .sort((a, b) => (counts.get(b[0]) || 0) - (counts.get(a[0]) || 0) || a[1].name.localeCompare(b[1].name)).slice(0, 10);
+    menu.innerHTML = "";
+    if (!hits.length) { menu.hidden = true; return; }
+    hits.forEach(([k, e], i) => {
+      const d = document.createElement("div");
+      d.className = "menu-item" + (i === 0 ? " is-first" : "");
+      d.setAttribute("role", "option");
+      d.dataset.key = k;
+      d.innerHTML = `<span>${esc(e.name)}</span><span class="n">${(counts.get(k) || 0).toLocaleString()}</span>`;
+      d.addEventListener("mousedown", (ev) => { ev.preventDefault(); pickDev(k); });
+      menu.appendChild(d);
+    });
+    menu.hidden = false;
+  }
+  function pickDev(k) {
+    S.developers.add(k);
+    $("#f-dev").value = "";
+    $("#dev-menu").hidden = true;
+    apply();
+  }
   function renderRail() {
     $("#credit").querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.credit));
     renderChips($("#f-status"), "status", STATUSES, (r) => r.status, ["Awarded", "Not awarded", "Applied", "Pending", "Withdrawn"]);
@@ -144,10 +230,11 @@
     renderChips($("#f-construction"), "construction", CONSTRUCTION, (r) => r.construction_norm || "", ["New construction", "Rehab", "Mixed"]);
     renderChips($("#f-depth"), "depth", DEPTH.map((d) => d[0]), depthOf, DEPTH.map((d) => d[1]));
     renderCounty();
+    renderDeveloper();
     $("#sort").value = S.sort;
     if ($("#q").value !== S.q) $("#q").value = S.q;
     const active = S.credit !== "all" || S.status.size || S.year.size || S.tenancy.size || S.construction.size ||
-      S.depth.size || S.counties.size || S.q;
+      S.depth.size || S.counties.size || S.developers.size || S.q;
     $("#clear").classList.toggle("is-active", !!active);
   }
 
@@ -362,6 +449,8 @@
 
   // ---------- apply ----------
   function apply() {
+    Q = parseQuery(S.q || "");
+    renderHint();
     filtered = DATA.filter((r) => matches(r));
     $("#count").textContent = `${filtered.length.toLocaleString()} of ${DATA.length.toLocaleString()} applications`;
     renderRail();
@@ -387,11 +476,22 @@
       if (e.key === "Escape") { $("#county-menu").hidden = true; ci.blur(); }
       if (e.key === "Backspace" && !ci.value && S.counties.size) { S.counties.delete([...S.counties].sort().pop()); apply(); }
     });
+    const di = $("#f-dev");
+    di.addEventListener("input", () => devMenu(di.value));
+    di.addEventListener("focus", () => devMenu(di.value));
+    di.addEventListener("blur", () => setTimeout(() => { $("#dev-menu").hidden = true; }, 120));
+    di.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { const first = $("#dev-menu .menu-item.is-first"); if (first && !$("#dev-menu").hidden) { e.preventDefault(); pickDev(first.dataset.key); } }
+      if (e.key === "Escape") { $("#dev-menu").hidden = true; di.blur(); }
+    });
     let t;
     $("#q").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { S.q = e.target.value.trim(); apply(); }, 120); });
+    $("#q").addEventListener("blur", () => setTimeout(() => { $("#q-hint").hidden = true; }, 150));
+    $("#q").addEventListener("focus", renderHint);
+    $("#q").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; S.q = ""; apply(); } });
     $("#clear").addEventListener("click", () => {
       S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear();
-      S.counties.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = "";
+      S.counties.clear(); S.developers.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = ""; $("#f-dev").value = "";
       apply();
     });
     $("#sort").addEventListener("change", (e) => { S.sort = e.target.value; renderList(); writeHash(); });
@@ -417,7 +517,9 @@
   Atlas.fetchData(CFG.dataFile)
     .then((rows) => {
       DATA = rows;
-      for (const r of DATA) r._blob = searchBlob(r);
+      for (const r of DATA) { r._blob = searchBlob(r); r._devkey = Atlas.devKey(Atlas.developerOf(r)); }
+      DEVS = Atlas.developers(DATA);
+      COUNTIES = [...new Set(DATA.map((r) => r.county).filter(Boolean))].sort((a, b) => b.length - a.length);
       apply();
       initMap();
     })

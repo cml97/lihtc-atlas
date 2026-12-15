@@ -4,25 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LIHTC Applicant Atlas</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
-<div class="page">
+<body class="prop-page">
   <header class="top">
     <div class="brand">
-      <a href="index.html" class="wordmark">LIHTC Applicant Atlas</a>
+      <a href="index.html" class="wordmark"><img src="favicon.svg" alt="" width="20" height="20">LIHTC Applicant Atlas</a>
       <span class="brand-scope">Georgia pilot</span>
     </div>
+    <a id="back" class="back-link" href="index.html">Back to the map</a>
     <div class="top-right"><span id="session" class="session"></span></div>
   </header>
-  <a id="back" class="back" href="index.html">Back to the map</a>
-  <main id="prop">
+  <main id="prop" class="page">
     <p class="list-empty">Loading…</p>
   </main>
-</div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="config.js"></script>
 <script src="auth.js"></script>
 <script src="property.js"></script>

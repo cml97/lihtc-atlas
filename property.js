@@ -31,25 +31,41 @@
 
   function header(r) {
     const addr = [r.street, r.city, r.zip ? "GA " + r.zip : "GA"].filter(Boolean).join(", ");
-    const depthFull = r.data_depth && r.data_depth.startsWith("Full");
+    const dev = Atlas.developerOf(r);
+    const gmaps = r.lat ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lon}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
     return `<div class="prop-head">
-      <div>
+      <div class="prop-title">
         <h1>${esc(r.name)}</h1>
-        <div class="prop-addr">${esc(addr)}${r.county ? ` (${esc(r.county)} County)` : ""}${r.coord_approx ? " <span class='muted'>· location approximate</span>".replace(" · ", ", ") : ""}</div>
+        <div class="prop-addr">${esc(addr)}${r.county ? ` (${esc(r.county)} County)` : ""}${r.coord_approx ? " <span class='muted'>, location approximate</span>" : ""}</div>
+        ${dev ? `<div class="prop-dev">Developer ${devLink(dev)}</div>` : ""}
         <div class="prop-tags">
           ${statusPill(r.status)}
-          <span><b>${r.year} ${r.credit}</b>${r.twin ? " twin application" : ""}</span>
+          <span class="tag ${r.credit === "9%" ? "tag-9" : "tag-4"}">${r.year} ${r.credit}</span>${r.twin ? '<span class="tag tag-twin">twin</span>' : ""}
           <span>Application <b>${esc(r.app_no)}</b></span>
           ${r.dca_score != null ? `<span>DCA score <b>${r.dca_score}</b></span>` : r.self_score != null ? `<span>Self score <b>${r.self_score}</b></span>` : ""}
           ${r.tenancy ? `<span>${esc(r.tenancy === "HFOP" ? "HFOP (housing for older persons)" : r.tenancy)}</span>` : ""}
           ${r.construction ? `<span>${esc(r.construction)}</span>` : ""}
+          ${r.total_units ? `<span><b>${int(r.total_units)}</b> units</span>` : ""}
         </div>
       </div>
-      <div class="depth-note">
-        <b>${depthFull ? "Full application" : "DCA list only"}</b>
-        ${depthFull ? "Figures are as submitted by the applicant in DCA's core application, not underwritten or final. DCA blanks the ownership tab in every public file." : "DCA did not post a core application for this deal; only the application and award list fields are available."}
+      <div class="prop-map">
+        <div id="minimap"${r.lat ? "" : ' class="no-location"'}>${r.lat ? "" : "No location for this application"}</div>
+        <div class="prop-map-links"><a href="${gmaps}" target="_blank" rel="noopener">Google Maps</a>${r.lat && !r.coord_approx ? ` <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${r.lat},${r.lon}" target="_blank" rel="noopener">Street View</a>` : ""}</div>
       </div>
     </div>`;
+  }
+  function depthNote(r) {
+    const depthFull = r.data_depth && r.data_depth.startsWith("Full");
+    return `<section class="sec depth-note"><b>${depthFull ? "Full application" : "DCA list only"}</b>
+      ${depthFull ? "Figures are as submitted by the applicant in DCA's core application, not underwritten or final. DCA blanks the ownership tab in every public file." : "DCA did not post a core application for this deal; only the application and award list fields are available."}</section>`;
+  }
+  function minimap(r) {
+    if (!r.lat || !window.maplibregl) return;
+    const m = new maplibregl.Map({ container: "minimap", style: CFG.basemapStyle, center: [r.lon, r.lat], zoom: r.coord_approx ? 11 : 14, attributionControl: { compact: true }, scrollZoom: false });
+    m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    const el = document.createElement("div");
+    el.className = "pin pin-" + (r.status === "Awarded" ? "awarded" : r.status === "Not awarded" || r.status === "Withdrawn" ? "not" : "pending");
+    new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([r.lon, r.lat]).addTo(m);
   }
 
   function figures(r) {
@@ -135,18 +151,36 @@
     return `<dl class="kv">${items.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${Array.isArray(v) ? v.map(esc).join(", ") : esc(v)}</dd>`).join("")}</dl>`;
   }
 
+  // Party names link to the map filtered to that party: developers by normalised name, others by text search.
+  const devLink = (name) => (name ? `<a href="index.html#dev=${encodeURIComponent(Atlas.devKey(name))}" title="All applications by this developer">${esc(name)}</a>` : null);
+  const qLink = (name) => (name ? `<a href="index.html#q=${encodeURIComponent(name)}" title="Search the map for this name">${esc(name)}</a>` : null);
+  function kvHtml(pairs) {
+    const items = pairs.filter((p) => p[1]);
+    return items.length ? `<dl class="kv">${items.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>` : "";
+  }
   function parties(r) {
-    const body = kv([
-      ["Applicant organization", r.applicant_org],
-      ["Developer (DCA list)", r.developer_list],
-      ["Ownership entity", r.owner_entity],
-      ["Owner principal", r.owner_principal],
-      ["Equity investor", r.equity_investor],
-      ["Deferred fee payee", r.ddf_payee],
-      ["Bond issuer", r.bond_issuer],
-      ["Non-profit", r.nonprofit],
+    const body = kvHtml([
+      ["Applicant organization", devLink(r.applicant_org)],
+      ["Developer (DCA list)", r.developer_list && Atlas.devKey(r.developer_list) !== Atlas.devKey(r.applicant_org) ? devLink(r.developer_list) : (r.developer_list ? esc(r.developer_list) : null)],
+      ["Ownership entity", qLink(r.owner_entity)],
+      ["Owner principal", qLink(r.owner_principal)],
+      ["Equity investor", qLink(r.equity_investor)],
+      ["Deferred fee payee", r.ddf_payee ? esc(r.ddf_payee) : null],
+      ["Bond issuer", r.bond_issuer ? esc(r.bond_issuer) : null],
+      ["Non-profit", r.nonprofit ? esc(r.nonprofit) : null],
     ]);
     return `<section class="sec"><h2>Parties</h2>${body || "<p class='muted'>No party names in the public file.</p>"}</section>`;
+  }
+  function developerDeals(r, all) {
+    const key = Atlas.devKey(Atlas.developerOf(r));
+    if (!key) return "";
+    const others = all.filter((x) => x.id !== r.id && Atlas.devKey(Atlas.developerOf(x)) === key).sort((a, b) => b.year - a.year || (a.name || "").localeCompare(b.name || ""));
+    const name = Atlas.developerOf(r);
+    if (!others.length) return `<section class="sec"><h2>Other applications by ${esc(name)}</h2><p class="muted">None in Georgia since 2022.</p></section>`;
+    const rows = others.map((x) => `<tr><td><a href="property.html?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td>${esc(x.city || "")}${x.county ? `, ${esc(x.county)}` : ""}</td><td class="n">${x.year} ${x.credit}</td><td><span class="status-pill ${x.status === "Awarded" ? "awarded" : x.status === "Not awarded" || x.status === "Withdrawn" ? "not" : "pending"}">${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}</span></td><td class="n">${int(x.total_units) || ""}</td></tr>`).join("");
+    return `<section class="sec"><h2>Other applications by ${esc(name)}<small>${others.length} in Georgia since 2022</small></h2>
+      <table class="t"><thead><tr><th>Property</th><th>Where</th><th class="n">Round</th><th>Status</th><th class="n">Units</th></tr></thead><tbody>${rows}</tbody></table>
+      <p><a href="index.html#dev=${encodeURIComponent(key)}">Show all of them on the map</a></p></section>`;
   }
 
   function site(r) {
@@ -196,12 +230,11 @@
     const addr = [r.street, r.city, "GA", r.zip].filter(Boolean).join(", ");
     const a = assessorUrl(r.county);
     const q = encodeURIComponent(addr);
-    return `<section class="sec lookup"><h2>Look up the property<small>ownership is blank in DCA's public files</small></h2>
-      <dl class="kv">
-        ${a ? `<dt>${esc(r.county)} County assessor</dt><dd><a href="${esc(a)}" target="_blank" rel="noopener">Open the county's parcel search</a> and paste the address: <span class="addr-copy" title="Click to copy">${esc(addr)}</span></dd>` : ""}
-        <dt>Map</dt><dd><a href="https://www.google.com/maps/search/?api=1&query=${r.lat && !r.coord_approx ? `${r.lat},${r.lon}` : q}" target="_blank" rel="noopener">Google Maps</a>${r.street ? ` (<a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${r.lat},${r.lon}" target="_blank" rel="noopener">street view</a>)` : ""}</dd>
-        <dt>Georgia corporations</dt><dd><a href="https://ecorp.sos.ga.gov/BusinessSearch" target="_blank" rel="noopener">Secretary of State business search</a> for the ownership entity${r.owner_entity ? `: ${esc(r.owner_entity)}` : ""}</dd>
-      </dl></section>`;
+    return `<section class="sec lookup"><h2>Look up ownership<small>blank in DCA's files</small></h2>
+      <ul class="links">
+        ${a ? `<li><a href="${esc(a)}" target="_blank" rel="noopener">${esc(r.county)} County assessor</a><br><span class="muted">Paste the address: <span class="addr-copy" title="Click to copy">${esc(addr)}</span></span></li>` : ""}
+        <li><a href="https://ecorp.sos.ga.gov/BusinessSearch" target="_blank" rel="noopener">Georgia Secretary of State business search</a>${r.owner_entity ? `<br><span class="muted">for ${esc(r.owner_entity)}</span>` : ""}</li>
+      </ul></section>`;
   }
 
   function source(r) {
@@ -221,9 +254,13 @@
       const r = all.find((x) => x.id === id);
       if (!r) { $("#prop").innerHTML = `<p class="list-empty">No application with id ${esc(id)}.</p>`; return; }
       document.title = `${r.name} | LIHTC Applicant Atlas`;
-      $("#prop").innerHTML = header(r) + figures(r) + unitMix(r) + sources(r) + parties(r) + lookup(r) + site(r) +
+      $("#prop").innerHTML = header(r) +
+        `<div class="prop-grid"><div class="prop-main">` +
+        figures(r) + unitMix(r) + sources(r) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
-        rounds(r, all) + source(r);
+        rounds(r, all) +
+        `</div><aside class="prop-side">` + depthNote(r) + parties(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;
+      minimap(r);
       const ac = document.querySelector(".addr-copy");
       if (ac) ac.addEventListener("click", () => { navigator.clipboard && navigator.clipboard.writeText(ac.textContent).then(() => { ac.classList.add("copied"); setTimeout(() => ac.classList.remove("copied"), 1200); }); });
     })

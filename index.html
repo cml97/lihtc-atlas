@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LIHTC Applicant Atlas</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -14,12 +16,13 @@
 
 <header class="top">
   <div class="brand">
-    <a href="index.html" class="wordmark">LIHTC Applicant Atlas</a>
+    <a href="index.html" class="wordmark"><img src="favicon.svg" alt="" width="20" height="20">LIHTC Applicant Atlas</a>
     <span class="brand-scope">Georgia pilot</span>
   </div>
   <label class="search">
     <span class="visually-hidden">Search</span>
-    <input id="q" type="search" placeholder="Search name, city, county, developer or application number" autocomplete="off">
+    <input id="q" type="search" placeholder="Search a name, developer or number, or filter: awarded 9% Fulton 2024 senior" autocomplete="off">
+    <div id="q-hint" class="q-hint" hidden></div>
   </label>
   <div class="top-right">
     <span id="count" class="count" aria-live="polite"></span>
@@ -51,6 +54,13 @@
       <div id="county-chips" class="chips"></div>
       <input id="f-county" type="text" placeholder="Type a county" autocomplete="off" aria-autocomplete="list" aria-controls="county-menu">
       <div id="county-menu" class="menu" role="listbox" hidden></div>
+    </div>
+  </div>
+  <div class="fgroup"><label class="flabel" for="f-dev">Developer</label>
+    <div class="county-box">
+      <div id="dev-chips" class="chips"></div>
+      <input id="f-dev" type="text" placeholder="Type a developer" autocomplete="off" aria-autocomplete="list" aria-controls="dev-menu">
+      <div id="dev-menu" class="menu" role="listbox" hidden></div>
     </div>
   </div>
   <div class="fgroup"><span class="flabel">Record</span><div id="f-depth" class="chips"></div></div>
