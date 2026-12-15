@@ -52,9 +52,11 @@ button { cursor: pointer; }
   color: #fff;
   border-bottom: 3px solid var(--accent);
 }
-.brand { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
-.wordmark { font-weight: 700; font-size: 15px; color: #fff; letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 8px; }
+.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; line-height: 1; }
+.wordmark { font-weight: 700; font-size: 15px; color: #fff; letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 8px; line-height: 1; }
 .wordmark img { display: block; border-radius: 4px; }
+.brand-scope { line-height: 1; padding-top: 1px; }
+.top .back-link { display: inline-flex; align-items: center; line-height: 1; padding-top: 1px; }
 .search { position: relative; }
 .q-hint {
   position: absolute; left: 0; right: 0; top: 100%; z-index: 30; margin-top: 4px;
@@ -189,6 +191,8 @@ body.atlas .top, body.atlas .filters { flex: none; }
 .tag-9 { background: var(--ink); color: #fff; }
 .tag-4 { background: var(--accent-soft); color: var(--accent-ink); }
 .tag-twin { background: var(--panel-2); color: var(--ink-2); font-weight: 500; }
+.tag-hap { background: #fff; color: var(--ink); border: 1px solid var(--ink); line-height: 16px; }
+.tag-pbra { background: #fff; color: var(--ink-2); border: 1px solid var(--line-strong); line-height: 16px; }
 
 select {
   width: 100%;

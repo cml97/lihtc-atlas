@@ -46,6 +46,7 @@
           ${r.tenancy ? `<span>${esc(r.tenancy === "HFOP" ? "HFOP (housing for older persons)" : r.tenancy)}</span>` : ""}
           ${r.construction ? `<span>${esc(r.construction)}</span>` : ""}
           ${r.total_units ? `<span><b>${int(r.total_units)}</b> units</span>` : ""}
+          ${r.section8 ? `<span class="tag tag-hap">HAP contract</span>` : r.pbra_claimed ? `<span class="tag tag-pbra">PBRA</span>` : ""}
         </div>
       </div>
       <div class="prop-map">
@@ -76,7 +77,10 @@
       ["Bond amount", money(r.bond_amount), null],
       ["Total development cost", money(r.tdc), null],
       ["TDC per unit", money(r.tdc_per_unit), null],
-      ["Equity price", r.equity_price != null ? "$" + r.equity_price.toFixed(2) : null, r.equity_price_federal != null ? `federal $${r.equity_price_federal.toFixed(2)}` : null],
+      // DCA's template quotes the combined federal + state price per $1 of federal credit; show the federal price first.
+      ...(r.equity_price_federal != null
+        ? [["Federal credit price", "$" + r.equity_price_federal.toFixed(2), r.equity_price != null && r.equity_price > r.equity_price_federal ? `plus state credit $${(r.equity_price - r.equity_price_federal).toFixed(2)}, $${r.equity_price.toFixed(2)} combined` : "per $1 of credit"]]
+        : r.equity_price != null ? [["Equity price, combined", "$" + r.equity_price.toFixed(2), "federal and state credits per $1 of federal credit"]] : []),
       ["Average income", r.avg_income_pct != null ? r.avg_income_pct + "% AMI" : null, r.set_aside_election],
     ].filter((x) => x[1] != null);
     if (!items.length) return "";
@@ -155,7 +159,7 @@
   const devLink = (name) => (name ? `<a href="index.html#dev=${encodeURIComponent(Atlas.devKey(name))}" title="All applications by this developer">${esc(name)}</a>` : null);
   const qLink = (name) => (name ? `<a href="index.html#q=${encodeURIComponent(name)}" title="Search the map for this name">${esc(name)}</a>` : null);
   function kvHtml(pairs) {
-    const items = pairs.filter((p) => p[1]);
+    const items = pairs.filter((p) => p[1] != null && p[1] !== "" && p[1] !== "null");
     return items.length ? `<dl class="kv">${items.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>` : "";
   }
   function parties(r) {
@@ -165,7 +169,7 @@
       ["Team (DCA list)", r.developer_list ? esc(r.developer_list) : null],
       ["Ownership entity", qLink(r.owner_entity)],
       ["Owner principal", qLink(r.owner_principal)],
-      ["Equity investor", qLink(r.equity_investor)],
+      ["Equity investor", r.equity_investor ? qLink(r.equity_investor) + (r.equity_investor_tbd ? ' <span class="muted">(not final)</span>' : "") : (r.equity_investor_tbd ? '<span class="muted">Not yet chosen</span>' : null)],
       ["Deferred fee payee", r.ddf_payee ? esc(r.ddf_payee) : null],
       ["Bond issuer", r.bond_issuer ? esc(r.bond_issuer) : null],
       ["Non-profit", r.nonprofit ? esc(r.nonprofit) : null],
@@ -238,6 +242,23 @@
       </ul></section>`;
   }
 
+  function section8(r) {
+    const s = r.section8;
+    if (!s && !r.pbra_claimed && !r.section8_nearby) return "";
+    let body = "";
+    if (s) {
+      const rows = s.contracts.map((c) => `<tr><td>${esc(c.contract_number)}</td><td class="n">${int(c.units) || ""}</td><td>${esc(c.expires || "")}</td><td>${esc(c.program || "")}</td></tr>`).join("");
+      body += `<p>Matched to <a href="${esc(s.link)}" target="_blank" rel="noopener">${esc(s.name)}</a> in PBS8 by ${esc(s.match)}${s.distance_m != null && s.match !== "address" ? `, ${s.distance_m} m away` : ""}${s.street ? ` (${esc(s.street)}, ${esc(s.city)})` : ""}.</p>
+        <table class="t"><thead><tr><th>Contract</th><th class="n">Units</th><th>Expires</th><th>Program</th></tr></thead><tbody>${rows}</tbody></table>
+        <dl class="kv">${s.owner ? `<dt>Owner (HUD)</dt><dd>${esc(s.owner)}</dd>` : ""}${s.manager ? `<dt>Management</dt><dd>${esc(s.manager)}</dd>` : ""}
+        ${s.reac != null ? `<dt>Last REAC</dt><dd>${esc(s.reac)}</dd>` : ""}${s.rent_to_safmr != null ? `<dt>Rent to SAFMR</dt><dd>${Math.round(s.rent_to_safmr * 100)}%</dd>` : ""}</dl>`;
+    }
+    if (r.pbra_claimed) body += `<p>The application claims ${int(r.pbra_units)} units with project-based rental assistance${(r.pbra_providers || []).length ? ` (${esc(r.pbra_providers.join(", "))})` : ""}.</p>`;
+    if (!s && r.section8_nearby) body += `<p class="muted">No HAP contract matched to this site. The nearest in PBS8 is <a href="${esc(r.section8_nearby.link)}" target="_blank" rel="noopener">${esc(r.section8_nearby.name)}</a>, ${esc(r.section8_nearby.distance_m)} m away (${int(r.section8_nearby.contract_units)} units).</p>`;
+    else if (!s && r.pbra_claimed) body += `<p class="muted">No HAP contract at this address in PBS8; the assistance may be new, a RAD conversion, RD rental assistance, or vouchers.</p>`;
+    return `<section class="sec"><h2>Section 8<small>from PBS8</small></h2>${body}</section>`;
+  }
+
   function source(r) {
     const lists = (r.list_files || []).map((f) => f.replace(/_/g, " ").replace(/\.xlsx$/, "")).join("; ");
     return `<section class="sec src"><h2>Source</h2><dl class="kv">
@@ -260,7 +281,7 @@
         figures(r) + unitMix(r) + sources(r) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
         rounds(r, all) +
-        `</div><aside class="prop-side">` + depthNote(r) + parties(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;
+        `</div><aside class="prop-side">` + depthNote(r) + parties(r) + section8(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;
       minimap(r);
       const ac = document.querySelector(".addr-copy");
       if (ac) ac.addEventListener("click", () => { navigator.clipboard && navigator.clipboard.writeText(ac.textContent).then(() => { ac.classList.add("copied"); setTimeout(() => ac.classList.remove("copied"), 1200); }); });
