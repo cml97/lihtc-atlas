@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIHTC Applicant Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="atlas">
+
+<header class="top">
+  <div class="brand">
+    <a href="index.html" class="wordmark">LIHTC Applicant Atlas</a>
+    <span class="brand-scope">Georgia pilot</span>
+  </div>
+  <label class="search">
+    <span class="visually-hidden">Search</span>
+    <input id="q" type="search" placeholder="Search name, city, county, developer or application number" autocomplete="off">
+  </label>
+  <div class="top-right">
+    <span id="count" class="count" aria-live="polite"></span>
+    <span id="session" class="session"></span>
+    <button id="btn-filters" class="btn btn-quiet small-only" type="button" aria-expanded="false" aria-controls="filters">Filters</button>
+    <div class="view-switch small-only" role="group" aria-label="View">
+      <button type="button" data-view="list" class="is-on">List</button>
+      <button type="button" data-view="map">Map</button>
+    </div>
+  </div>
+</header>
+
+<div id="filters" class="filters" aria-label="Filters">
+  <div class="fgroup">
+    <span class="flabel">Credit</span>
+    <div class="segmented" id="credit" role="group" aria-label="Credit type">
+      <button type="button" data-v="all" class="is-on">All</button>
+      <button type="button" data-v="4%">4%</button>
+      <button type="button" data-v="9%">9%</button>
+      <button type="button" data-v="twin">Twin</button>
+    </div>
+  </div>
+  <div class="fgroup"><span class="flabel">Status</span><div id="f-status" class="chips"></div></div>
+  <div class="fgroup"><span class="flabel">Year</span><div id="f-year" class="chips"></div></div>
+  <div class="fgroup"><span class="flabel">Tenancy</span><div id="f-tenancy" class="chips"></div></div>
+  <div class="fgroup"><span class="flabel">Construction</span><div id="f-construction" class="chips"></div></div>
+  <div class="fgroup"><label class="flabel" for="f-county">County</label><select id="f-county"></select></div>
+  <div class="fgroup"><span class="flabel">Record</span><div id="f-depth" class="chips"></div></div>
+  <div class="fgroup fgroup-end">
+    <button id="clear" class="btn btn-link" type="button">Clear filters</button>
+  </div>
+</div>
+
+<div class="work">
+  <section class="results" aria-label="Results">
+    <div class="results-head">
+      <span id="results-title"></span>
+      <label class="check sync"><input type="checkbox" id="sync" checked> <span>Follows the map</span></label>
+      <label class="sort">Sort <select id="sort">
+        <option value="year">Newest round</option>
+        <option value="name">Name</option>
+        <option value="units">Units</option>
+        <option value="score">DCA score</option>
+      </select></label>
+    </div>
+    <ol id="list" class="list"></ol>
+    <p class="list-foot">Application figures are as submitted by each applicant to Georgia DCA, not underwritten or final numbers.</p>
+  </section>
+
+  <div class="map-wrap">
+    <div id="map"></div>
+    <div class="legend">
+      <span><i class="dot dot-awarded"></i>Awarded</span>
+      <span><i class="dot dot-not"></i>Not awarded</span>
+      <span><i class="dot dot-pending"></i>Applied or pending</span>
+      <span><i class="dot dot-approx"></i>Approximate location</span>
+      <span class="legend-cluster"><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="none" stroke="#3b7f83" stroke-width="3" stroke-dasharray="26 15"/><circle cx="8" cy="8" r="6.5" fill="none" stroke="#9aa5b1" stroke-width="3" stroke-dasharray="15 26" stroke-dashoffset="-26"/></svg>Group: count inside, status mix around. Click to zoom in</span>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="config.js"></script>
+<script src="auth.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

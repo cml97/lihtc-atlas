@@ -1,0 +1,371 @@
+/* LIHTC Applicant Atlas: map + filter rail + results list. Vanilla JS, no build step. */
+(function () {
+  const CFG = window.ATLAS_CONFIG;
+  const STATUSES = ["Awarded", "Not awarded", "Applied", "Pending / unknown", "Withdrawn"];
+  const TENANCY = ["Family", "Senior", "Family (inferred)"];
+  const CONSTRUCTION = ["New construction", "Rehab / preservation", "Mixed"];
+  const DEPTH = [["full", "Full application"], ["list", "DCA list only"]];
+
+  const S = { credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(),
+              county: "", depth: new Set(), q: "", sort: "year", sync: true };
+  let DATA = [], filtered = [], map, mapReady = false, popup, hot = null;
+  const $ = (s) => document.querySelector(s);
+
+  // ---------- state <-> URL hash ----------
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    S.credit = p.get("credit") || "all";
+    S.status = new Set((p.get("status") || "").split("|").filter(Boolean));
+    S.year = new Set((p.get("year") || "").split("|").filter(Boolean).map(Number));
+    S.tenancy = new Set((p.get("tenancy") || "").split("|").filter(Boolean));
+    S.construction = new Set((p.get("construction") || "").split("|").filter(Boolean));
+    S.depth = new Set((p.get("depth") || "").split("|").filter(Boolean));
+    S.county = p.get("county") || "";
+    S.q = p.get("q") || "";
+    S.sort = p.get("sort") || "year";
+    S.sync = p.get("sync") !== "0";
+    S.view = p.get("view");
+  }
+  function writeHash() {
+    const p = new URLSearchParams();
+    if (S.credit !== "all") p.set("credit", S.credit);
+    if (S.status.size) p.set("status", [...S.status].join("|"));
+    if (S.year.size) p.set("year", [...S.year].join("|"));
+    if (S.tenancy.size) p.set("tenancy", [...S.tenancy].join("|"));
+    if (S.construction.size) p.set("construction", [...S.construction].join("|"));
+    if (S.depth.size) p.set("depth", [...S.depth].join("|"));
+    if (S.county) p.set("county", S.county);
+    if (S.q) p.set("q", S.q);
+    if (S.sort !== "year") p.set("sort", S.sort);
+    if (!S.sync) p.set("sync", "0");
+    if (mapReady) {
+      const c = map.getCenter();
+      p.set("view", `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(2)}`);
+    }
+    history.replaceState(null, "", "#" + p.toString());
+    try { sessionStorage.setItem("atlasHash", location.hash); } catch (e) {}
+  }
+
+  // ---------- filtering ----------
+  function depthOf(r) { return r.data_depth && r.data_depth.startsWith("Full") ? "full" : "list"; }
+  function searchBlob(r) {
+    return [r.name, r.city, r.county, r.app_no, r.developer_list, r.applicant_org, r.owner_entity, r.owner_principal,
+            r.equity_investor, r.ddf_payee].filter(Boolean).join(" ").toLowerCase();
+  }
+  function matches(r, skip) {
+    if (skip !== "credit" && S.credit !== "all") {
+      if (S.credit === "twin" ? !r.twin : r.credit !== S.credit) return false;
+    }
+    if (skip !== "status" && S.status.size && !S.status.has(r.status)) return false;
+    if (skip !== "year" && S.year.size && !S.year.has(r.year)) return false;
+    if (skip !== "tenancy" && S.tenancy.size && !S.tenancy.has(r.tenancy_norm || "")) return false;
+    if (skip !== "construction" && S.construction.size && !S.construction.has(r.construction_norm || "")) return false;
+    if (skip !== "depth" && S.depth.size && !S.depth.has(depthOf(r))) return false;
+    if (skip !== "county" && S.county && r.county !== S.county) return false;
+    if (skip !== "q" && S.q) {
+      const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
+      const blob = r._blob;
+      for (const t of terms) if (!blob.includes(t)) return false;
+    }
+    return true;
+  }
+  function countWhere(skip, pred) {
+    let n = 0;
+    for (const r of DATA) if (pred(r) && matches(r, skip)) n++;
+    return n;
+  }
+
+  // ---------- rail rendering ----------
+  function renderChips(el, facet, values, getter, labels) {
+    el.innerHTML = "";
+    values.forEach((v, i) => {
+      const n = countWhere(facet, (r) => getter(r) === v);
+      const on = S[facet].has(v);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip" + (on ? " is-on" : "") + (n === 0 && !on ? " is-zero" : "");
+      b.setAttribute("aria-pressed", on);
+      b.innerHTML = `${esc(labels ? labels[i] : v)} <span class="n">${n.toLocaleString()}</span>`;
+      b.addEventListener("click", () => { on ? S[facet].delete(v) : S[facet].add(v); apply(); });
+      el.appendChild(b);
+    });
+  }
+  function renderYears() {
+    const years = [...new Set(DATA.map((r) => r.year))].sort();
+    renderChips($("#f-year"), "year", years, (r) => r.year);
+  }
+  function renderCounty() {
+    const sel = $("#f-county");
+    const counts = new Map();
+    for (const r of DATA) if (r.county && matches(r, "county")) counts.set(r.county, (counts.get(r.county) || 0) + 1);
+    const all = [...new Set(DATA.map((r) => r.county).filter(Boolean))].sort();
+    sel.innerHTML = `<option value="">All counties (${[...counts.values()].reduce((a, b) => a + b, 0)})</option>` +
+      all.map((c) => `<option value="${c}" ${c === S.county ? "selected" : ""}>${c} (${counts.get(c) || 0})</option>`).join("");
+  }
+  function renderRail() {
+    $("#credit").querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.credit));
+    renderChips($("#f-status"), "status", STATUSES, (r) => r.status, ["Awarded", "Not awarded", "Applied", "Pending", "Withdrawn"]);
+    renderYears();
+    renderChips($("#f-tenancy"), "tenancy", TENANCY, (r) => r.tenancy_norm || "");
+    renderChips($("#f-construction"), "construction", CONSTRUCTION, (r) => r.construction_norm || "", ["New construction", "Rehab", "Mixed"]);
+    renderChips($("#f-depth"), "depth", DEPTH.map((d) => d[0]), depthOf, DEPTH.map((d) => d[1]));
+    renderCounty();
+    $("#sync").checked = S.sync;
+    $("#sort").value = S.sort;
+    if ($("#q").value !== S.q) $("#q").value = S.q;
+  }
+
+  // ---------- list ----------
+  const fmtUnits = (n) => (n ? `${Math.round(n).toLocaleString()} units` : "");
+  function statusClass(s) { return s === "Awarded" ? "status-awarded" : s === "Not awarded" || s === "Withdrawn" ? "status-not" : "status-pending"; }
+  function sortRows(rows) {
+    const by = S.sort;
+    return rows.sort((a, b) => {
+      if (by === "name") return (a.name || "").localeCompare(b.name || "");
+      if (by === "units") return (b.total_units || 0) - (a.total_units || 0);
+      if (by === "score") return (b.dca_score || -1) - (a.dca_score || -1);
+      return b.year - a.year || (a.name || "").localeCompare(b.name || "");
+    });
+  }
+  function renderList() {
+    const list = $("#list");
+    let rows = filtered.slice();
+    let inView = rows, noLoc = [];
+    const mapOn = mapReady && $("#map").getBoundingClientRect().width > 0;  // hidden on small screens in list view
+    if (S.sync && mapOn) {
+      const b = map.getBounds();
+      inView = rows.filter((r) => r.lat && b.contains([r.lon, r.lat]));
+      noLoc = rows.filter((r) => !r.lat);
+    }
+    sortRows(inView);
+    const title = S.sync && mapOn ? `${inView.length.toLocaleString()} in view` : `${rows.length.toLocaleString()} applications`;
+    $("#results-title").textContent = title;
+    const frag = document.createDocumentFragment();
+    if (!inView.length && !noLoc.length) {
+      const d = document.createElement("li");
+      d.className = "list-empty";
+      d.textContent = rows.length ? "Nothing in the current map view. Zoom out or turn off “List follows the map”." : "No applications match these filters.";
+      frag.appendChild(d);
+    }
+    const mk = (r) => {
+      const li = document.createElement("li");
+      const a = document.createElement("a");
+      a.className = "row";
+      a.href = `property.html?id=${encodeURIComponent(r.id)}`;
+      a.dataset.id = r.id;
+      const place = [r.city, r.county ? r.county + " County" : null].filter(Boolean).join(", ");
+      a.innerHTML = `<div><span class="row-name">${esc(r.name)}</span> <span class="row-place">${esc(place)}</span></div>
+        <div class="row-meta"><span>${r.year} ${r.credit}${r.twin ? " twin" : ""}</span><span class="${statusClass(r.status)}">${esc(r.status)}</span><span>${fmtUnits(r.total_units)}</span>${r.coord_approx ? '<span class="approx">approx. location</span>' : ""}</div>`;
+      a.addEventListener("mouseenter", () => highlight(r.id));
+      a.addEventListener("mouseleave", () => highlight(null));
+      li.appendChild(a);
+      return li;
+    };
+    inView.forEach((r) => frag.appendChild(mk(r)));
+    if (noLoc.length) {
+      const g = document.createElement("li");
+      g.className = "list-group";
+      g.textContent = `No location (${noLoc.length})`;
+      frag.appendChild(g);
+      sortRows(noLoc).forEach((r) => frag.appendChild(mk(r)));
+    }
+    list.innerHTML = "";
+    list.appendChild(frag);
+  }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  // ---------- map ----------
+  function toGeoJSON(rows) {
+    return {
+      type: "FeatureCollection",
+      features: rows.filter((r) => r.lat && r.lon).map((r) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [r.lon, r.lat] },
+        properties: { id: r.id, name: r.name, status: r.status, credit: r.credit, year: r.year, units: r.total_units || 0,
+                      approx: r.coord_approx ? 1 : 0, twin: r.twin ? 1 : 0 },
+      })),
+    };
+  }
+  function initMap() {
+    map = new maplibregl.Map({
+      container: "map",
+      style: CFG.basemapStyle,
+      bounds: CFG.georgiaBounds,
+      fitBoundsOptions: { padding: 20 },
+      attributionControl: { compact: true },
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.on("load", () => {
+      const is = (s) => ["==", ["get", "status"], s];
+      map.addSource("apps", {
+        type: "geojson", data: toGeoJSON(filtered), cluster: true, clusterRadius: 40, clusterMaxZoom: 11,
+        clusterProperties: {
+          awarded: ["+", ["case", is("Awarded"), 1, 0]],
+          notaw: ["+", ["case", ["any", is("Not awarded"), is("Withdrawn")], 1, 0]],
+          pend: ["+", ["case", ["any", is("Awarded"), is("Not awarded"), is("Withdrawn")], 0, 1]],
+        },
+      });
+      map.addLayer({
+        id: "points", type: "circle", source: "apps", filter: ["!", ["has", "point_count"]],
+        paint: {
+          "circle-radius": ["case", ["==", ["get", "approx"], 1], 5, 6.5],
+          "circle-color": ["match", ["get", "status"], "Awarded", "#3b7f83", "Not awarded", "#9aa5b1", "Withdrawn", "#c3c9d0", "#ffffff"],
+          "circle-opacity": ["case", ["==", ["get", "approx"], 1], 0.5, 1],
+          "circle-stroke-color": ["match", ["get", "status"], "Awarded", "#ffffff", "Not awarded", "#ffffff", "Withdrawn", "#ffffff", "#081937"],
+          "circle-stroke-width": ["match", ["get", "status"], "Awarded", 1.2, "Not awarded", 1.2, "Withdrawn", 1.2, 1.6],
+        },
+      });
+      map.addLayer({
+        id: "hot", type: "circle", source: "apps", filter: ["==", ["get", "id"], ""],
+        paint: { "circle-radius": 11, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#081937", "circle-stroke-width": 2 },
+      });
+      popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "260px" });
+      map.on("mouseenter", "points", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const p = e.features[0].properties;
+        popup.setLngLat(e.features[0].geometry.coordinates)
+          .setHTML(`<div class="pop-name">${esc(p.name)}</div><div class="pop-meta">${p.year} ${p.credit}${p.twin ? " twin" : ""}, ${esc(p.status)}${p.units ? ", " + p.units + " units" : ""}${p.approx ? "<br>Approximate location" : ""}</div>`)
+          .addTo(map);
+        highlightRow(p.id, true);
+      });
+      map.on("mouseleave", "points", () => { map.getCanvas().style.cursor = ""; popup.remove(); highlightRow(null); });
+      map.on("click", "points", (e) => { location.href = `property.html?id=${encodeURIComponent(e.features[0].properties.id)}`; });
+      map.on("render", updateClusterMarkers);
+      map.on("moveend", () => { if (S.sync) renderList(); writeHash(); });
+      mapReady = true;
+      if (S.view) {
+        const [lng, lat, z] = S.view.split(",").map(Number);
+        if (!isNaN(lng) && !isNaN(lat) && !isNaN(z)) map.jumpTo({ center: [lng, lat], zoom: z });
+      }
+      renderList();
+    });
+  }
+  // Cluster markers: a donut of the status mix with the count inside, so a group reads as "33 applications,
+  // mostly awarded" rather than a bare number. HTML markers are rebuilt from the source's cluster features.
+  const markers = {}, markersOnScreen = {};
+  const DONUT = [["awarded", "#3b7f83"], ["notaw", "#9aa5b1"], ["pend", "#e4e8ec"]];
+  function donut(p) {
+    const n = p.point_count;
+    const r = n >= 100 ? 24 : n >= 30 ? 20 : n >= 10 ? 17 : 14;
+    const r0 = r - 4.5;
+    const w = r * 2;
+    let html = `<svg width="${w}" height="${w}" viewBox="0 0 ${w} ${w}" style="display:block">`;
+    let a = 0;
+    for (const [k, color] of DONUT) {
+      const v = p[k] || 0;
+      if (!v) continue;
+      const a1 = a + v / n;
+      html += segment(a, a1 > 0.9999 ? 0.9999 : a1, r, r0, color);
+      a = a1;
+    }
+    html += `<circle cx="${r}" cy="${r}" r="${r0}" fill="#fff"/>
+      <text x="${r}" y="${r}" dy="0.36em" text-anchor="middle" font-family="Figtree, Arial, sans-serif" font-size="${n >= 100 ? 12 : 11.5}" font-weight="600" fill="#081937">${n}</text></svg>`;
+    const el = document.createElement("div");
+    el.className = "cluster";
+    el.innerHTML = html;
+    el.title = `${n} applications: ${p.awarded || 0} awarded, ${p.notaw || 0} not awarded, ${p.pend || 0} applied or pending. Click to zoom in.`;
+    return el;
+  }
+  function segment(start, end, r, r0, color) {
+    const a0 = 2 * Math.PI * (start - 0.25), a1 = 2 * Math.PI * (end - 0.25);
+    const x0 = Math.cos(a0), y0 = Math.sin(a0), x1 = Math.cos(a1), y1 = Math.sin(a1);
+    const large = end - start > 0.5 ? 1 : 0;
+    return `<path d="M ${r + r0 * x0} ${r + r0 * y0} L ${r + r * x0} ${r + r * y0} A ${r} ${r} 0 ${large} 1 ${r + r * x1} ${r + r * y1} L ${r + r0 * x1} ${r + r0 * y1} A ${r0} ${r0} 0 ${large} 0 ${r + r0 * x0} ${r + r0 * y0}" fill="${color}"/>`;
+  }
+  function updateClusterMarkers() {
+    if (!map.getSource("apps") || !map.isSourceLoaded("apps")) return;
+    const seen = {};
+    for (const f of map.querySourceFeatures("apps")) {
+      const p = f.properties;
+      if (!p.cluster) continue;
+      const id = p.cluster_id;
+      let m = markers[id];
+      if (!m) {
+        const el = donut(p);
+        el.addEventListener("click", () => {
+          map.getSource("apps").getClusterExpansionZoom(id).then((z) => map.easeTo({ center: f.geometry.coordinates, zoom: Math.min(z, 14) }));
+        });
+        m = markers[id] = new maplibregl.Marker({ element: el }).setLngLat(f.geometry.coordinates);
+      }
+      seen[id] = m;
+      if (!markersOnScreen[id]) m.addTo(map);
+    }
+    for (const id in markersOnScreen) if (!seen[id]) markersOnScreen[id].remove();
+    for (const id in markersOnScreen) if (!seen[id]) delete markersOnScreen[id];
+    Object.assign(markersOnScreen, seen);
+  }
+  function clearClusterMarkers() {
+    for (const id in markersOnScreen) markersOnScreen[id].remove();
+    for (const id in markersOnScreen) delete markersOnScreen[id];
+    for (const id in markers) delete markers[id];
+  }
+
+  function highlight(id) {
+    if (!mapReady) return;
+    map.setFilter("hot", ["==", ["get", "id"], id || ""]);
+  }
+  function highlightRow(id, scroll) {
+    if (hot) hot.classList.remove("is-hot");
+    hot = id ? document.querySelector(`.row[data-id="${CSS.escape(id)}"]`) : null;
+    if (hot) { hot.classList.add("is-hot"); if (scroll) hot.scrollIntoView({ block: "nearest" }); }
+  }
+
+  // ---------- apply ----------
+  function apply() {
+    filtered = DATA.filter((r) => matches(r));
+    $("#count").textContent = `${filtered.length.toLocaleString()} of ${DATA.length.toLocaleString()} applications`;
+    renderRail();
+    if (mapReady) { clearClusterMarkers(); map.getSource("apps").setData(toGeoJSON(filtered)); }
+    renderList();
+    writeHash();
+  }
+
+  // ---------- wiring ----------
+  function wire() {
+    $("#credit").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      S.credit = b.dataset.v;
+      apply();
+    });
+    $("#f-county").addEventListener("change", (e) => { S.county = e.target.value; apply(); });
+    let t;
+    $("#q").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { S.q = e.target.value.trim(); apply(); }, 120); });
+    $("#clear").addEventListener("click", () => {
+      S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear();
+      S.county = ""; S.q = ""; $("#q").value = "";
+      apply();
+    });
+    $("#sync").addEventListener("change", (e) => { S.sync = e.target.checked; renderList(); writeHash(); });
+    $("#sort").addEventListener("change", (e) => { S.sort = e.target.value; renderList(); writeHash(); });
+    $("#btn-filters").addEventListener("click", (e) => {
+      const open = $("#filters").classList.toggle("is-open");
+      e.currentTarget.setAttribute("aria-expanded", open);
+      e.currentTarget.textContent = open ? "Done" : "Filters";
+    });
+    document.querySelectorAll(".view-switch button").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll(".view-switch button").forEach((x) => x.classList.toggle("is-on", x === b));
+      document.body.classList.toggle("view-map", b.dataset.view === "map");
+      if (mapReady) map.resize();
+      renderList();
+    }));
+    let rt;
+    window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderList, 150); });
+  }
+
+  // ---------- boot ----------
+  readHash();
+  wire();
+  if (!Atlas.boot()) return;
+  Atlas.fetchData(CFG.dataFile)
+    .then((rows) => {
+      DATA = rows;
+      for (const r of DATA) r._blob = searchBlob(r);
+      apply();
+      initMap();
+    })
+    .catch((err) => {
+      if (err.message === "Sign-in required") return;
+      $("#list").innerHTML = `<li class="list-empty">Could not load the data (${esc(err.message)}). Reload, or sign out and back in.</li>`;
+    });
+})();
