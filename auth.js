@@ -77,6 +77,11 @@ window.Atlas = (function () {
   }
   /** Every state's file, concatenated. A file that is missing (404) is skipped so one state can't break the page;
       a sign-in failure still stops everything. Records without a state are Georgia's (the first pilot). */
+  /** A record's full detail (data/detail/<st>/<id>.json); records from a full file are returned as they are */
+  function fetchDetail(r) {
+    if (!r.detail) return Promise.resolve(r);
+    return fetchData(`detail/${String(r.state).toLowerCase()}/${r.detail}.json`).then((full) => Object.assign({}, r, full));
+  }
   function fetchAll(names) {
     return Promise.all(names.map((n) => fetchData(n).catch((e) => { if (e.message === "Sign-in required") throw e; console.warn(e.message); return []; })))
       .then((parts) => {
@@ -164,5 +169,5 @@ window.Atlas = (function () {
     for (const e of m.values()) { e.name = [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0]; delete e.names; }
     return m;
   }
-  return { boot, fetchData, fetchAll, placeName, addSatellite, strongBorders, remote: REMOTE, developerOf, devKey, developers };
+  return { boot, fetchData, fetchAll, fetchDetail, placeName, addSatellite, strongBorders, remote: REMOTE, developerOf, devKey, developers };
 })();

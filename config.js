@@ -8,7 +8,8 @@ var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?
 window.ATLAS_CONFIG = {
   dataBase: LOCAL ? "../data" : "https://fha-loan-data.clederberg.workers.dev/lihtc",
   // One file per state, written by tools/merge_<state>.py. A state whose file is missing is skipped.
-  dataFiles: ["ga_applications.json", "va_applications.json", "oh_applications.json"],
+  // the light index (map, Benchmarks, Market, comps); property and compare pages add data/detail/<st>/<id>.json
+  dataFiles: ["index/ga.json", "index/va.json", "index/oh.json"],
   states: { GA: { name: "Georgia", agency: "Georgia DCA" }, VA: { name: "Virginia", agency: "Virginia Housing" },
             OH: { name: "Ohio", agency: "OHFA" } },
   basemapStyle: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",

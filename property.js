@@ -454,6 +454,33 @@
       <p><a href="index.html#dev=${encodeURIComponent(key)}">Show all of them on the map</a></p></section>`;
   }
 
+  // The property's other applications (all rounds, both credits) and what HUD's LIHTC database says about it
+  function history(r, all) {
+    const rounds = (r.related_ids || []).map((id) => all.find((x) => x.id === id)).filter(Boolean).sort((a, b) => a.year - b.year || a.credit.localeCompare(b.credit));
+    const hud = r.hud_lihtc || [];
+    if (!rounds.length && !hud.length) return "";
+    const pill = (x) => `<span class="status-pill ${x.status === "Awarded" ? "awarded" : x.status === "Not awarded" || x.status === "Withdrawn" ? "not" : "pending"}">${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}</span>`;
+    let body = "";
+    if (rounds.length) {
+      const rows = [r].concat(rounds).sort((a, b) => a.year - b.year || a.credit.localeCompare(b.credit)).map((x) => `<tr${x === r ? ' class="comp-self"' : ""}>
+        <td class="n">${x.year} ${esc(x.credit)}</td><td>${x === r ? `<b>${esc(x.name)}</b> <span class="muted">this application</span>` : `<a href="property.html?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a>`}</td>
+        <td>${pill(x)}</td><td class="n">${int(x.total_units) || ""}</td><td class="n">${x.credits_requested ? money(x.credits_requested) : ""}</td><td class="n">${x.tdc ? money(x.tdc) : ""}</td></tr>`).join("");
+      body += `<h3 class="sub">Applications for this property</h3>
+        <table class="t"><thead><tr><th class="n">Round</th><th>Name on the application</th><th>Status</th><th class="n">Units</th><th class="n">Annual credits requested</th><th class="n">TDC</th></tr></thead><tbody>${rows}</tbody></table>
+        ${r.twin ? `<p class="muted small">A 9% and a 4% application in the same year, usually a twinned deal split between the two credits.</p>` : ""}`;
+    }
+    if (hud.length) {
+      const REL = { "placed in service": "Placed in service (this allocation)", "earlier LIHTC": "Earlier LIHTC on this site", "nearby LIHTC property": "Nearby LIHTC property", "LIHTC record, year unknown": "LIHTC record" };
+      const rows = hud.map((h) => `<tr><td>${esc(REL[h.relation] || h.relation)}</td><td>${esc(h.project)}<div class="muted small">${esc([h.address, h.city].filter(Boolean).join(", "))}</div></td>
+        <td class="n">${h.yr_alloc || "·"}</td><td class="n">${h.yr_pis || "·"}</td><td class="n">${int(h.units) || ""}${h.li_units && h.li_units !== h.units ? ` <span class="muted">(${int(h.li_units)} LI)</span>` : ""}</td><td class="muted small">${esc(h.match)}</td></tr>`).join("");
+      body += `<h3 class="sub">HUD LIHTC database</h3>
+        <table class="t"><thead><tr><th>What it is</th><th>HUD project</th><th class="n">Allocated</th><th class="n">In service</th><th class="n">Units</th><th>Matched by</th></tr></thead><tbody>${rows}</tbody></table>`;
+    } else if (r.status === "Awarded" && r.year <= 2022) {
+      body += `<p class="muted">Not yet in HUD's LIHTC database, which runs through properties placed in service in 2024.</p>`;
+    }
+    return `<section class="sec"><h2>Property history<small>other rounds in the atlas, and HUD's national LIHTC database</small></h2>${body}</section>`;
+  }
+
   function site(r) {
     const yes = (v) => (v === true ? "Yes" : v === false ? "No" : v);
     const body = kv([
@@ -602,12 +629,16 @@
   if (!Atlas.boot()) return;
   Atlas.fetchAll(CFG.dataFiles)
     .then((all) => {
-      const r = all.find((x) => x.id === id);
+      const hit = all.find((x) => x.id === id);
+      if (!hit) return [all, null];
+      return Atlas.fetchDetail(hit).then((full) => [all, full], () => [all, hit]);  // the full record; the index row if that fails
+    })
+    .then(([all, r]) => {
       if (!r) { $("#prop").innerHTML = `<p class="list-empty">No application with id ${esc(id)}.</p>`; return; }
       document.title = `${r.name} | LIHTC Application Atlas`;
       $("#prop").innerHTML = header(r) +
         `<div class="prop-grid"><div class="prop-main">` +
-        figures(r) + (Measures.full(r) ? compsSection(r, all) : "") + unitMix(r) + unitRents(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + developerDeals(r, all) +
+        figures(r) + (Measures.full(r) ? compsSection(r, all) : "") + unitMix(r) + unitRents(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + history(r, all) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
         rounds(r, all) +
         `</div><aside class="prop-side">` + depthNote(r) + parties(r) + section8(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;

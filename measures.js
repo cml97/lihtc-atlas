@@ -3,8 +3,11 @@
 window.Measures = (function () {
   const n = (v) => (typeof v === "number" && isFinite(v) ? v : v != null && v !== "" && isFinite(+v) ? +v : null);
   const per = (a, b) => (n(a) != null && n(b) ? n(a) / n(b) : null);
-  const permDebt = (r) => (r.perm_sources || []).filter((s) => /^perm/.test(s.type || "")).reduce((a, s) => a + (n(s.amount) || 0), 0) || null;
-  const fedEquity = (r) => (r.perm_sources || []).filter((s) => s.type === "fed_equity").reduce((a, s) => a + (n(s.amount) || 0), 0) || null;
+  // index records (data/index/) carry these totals precomputed (m_*); full records compute them from their parts
+  const permDebt = (r) => (r.perm_sources ? r.perm_sources.filter((s) => /^perm/.test(s.type || "")).reduce((a, s) => a + (n(s.amount) || 0), 0) || null : n(r.m_perm_debt));
+  const fedEquity = (r) => (r.perm_sources ? r.perm_sources.filter((s) => s.type === "fed_equity").reduce((a, s) => a + (n(s.amount) || 0), 0) || null : n(r.m_fed_equity));
+  const acq = (r) => (r.uses ? n(r.uses.sub_acquisition ?? r.uses.acquisition) : n(r.m_acq));
+  const ddf = (r) => (r.ddf_detail ? n(r.ddf_detail.amount) : n(r.m_ddf));
   const units = (r) => n(r.total_units);
   const fmt = {
     money: (v) => "$" + Math.round(v).toLocaleString(),
@@ -23,9 +26,9 @@ window.Measures = (function () {
     { key: "hard_unit", label: "Total hard costs per unit", get: (r) => n(r.hard_cost_per_unit), fmt: "money", range: [2000, 1000000],
       note: "construction contract: structures, site work, contractor fees",
       differs: { OH: "Ohio: hard construction plus site development; contingency sits elsewhere in the summary" } },
-    { key: "acq_unit", label: "Acquisition per unit", get: (r) => per((r.uses || {}).sub_acquisition ?? (r.uses || {}).acquisition, units(r)), fmt: "money", range: [1, 800000], note: "land and buildings" },
+    { key: "acq_unit", label: "Acquisition per unit", get: (r) => per(acq(r), units(r)), fmt: "money", range: [1, 800000], note: "land and buildings" },
     { key: "devfee_pct", label: "Developer fee, share of TDC", get: (r) => per(r.developer_fee, r.tdc), fmt: "pct", range: [0.01, 0.3] },
-    { key: "ddf_pct", label: "Deferred developer fee, share of fee", get: (r) => (r.ddf_detail && n(r.ddf_detail.amount) && n(r.developer_fee) ? n(r.ddf_detail.amount) / n(r.developer_fee) : null), fmt: "pct", range: [0.001, 1.2] },
+    { key: "ddf_pct", label: "Deferred developer fee, share of fee", get: (r) => (ddf(r) && n(r.developer_fee) ? ddf(r) / n(r.developer_fee) : null), fmt: "pct", range: [0.001, 1.2] },
     { key: "credits_unit", label: "Annual credits requested per unit", get: (r) => per(r.credits_requested, units(r)), fmt: "money", range: [500, 60000] },
     { key: "price", label: "Federal credit price", get: (r) => (r.state === "GA" ? n(r.equity_price_federal) ?? n(r.equity_price) : n(r.equity_price)), fmt: "price", range: [0.5, 1.2], note: "equity per $1 of federal credit" },
     { key: "equity_share", label: "Federal credit equity, share of TDC", get: (r) => per(fedEquity(r), r.tdc), fmt: "pct", range: [0.05, 0.95] },

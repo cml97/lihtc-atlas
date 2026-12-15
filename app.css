@@ -387,6 +387,21 @@ table.cmp-t th.cmp-deal .cmp-rm { display: block; font-size: 12px; font-weight: 
 table.cmp-t tr.cmp-sec th { background: var(--panel); color: var(--accent-ink); font-size: 13px; text-align: left; padding-top: 10px; }
 table.cmp-t th[scope="row"] { font-weight: 500; text-align: left; color: var(--ink-2); white-space: nowrap; }
 
+/* Market and review pages */
+.top-nav a.nav-quiet { opacity: .7; }
+.top-nav a.nav-quiet.is-on { opacity: 1; }
+.mk-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin: 18px 0 14px; }
+.mk-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font: inherit; font-weight: 500; color: var(--ink-2); cursor: pointer; margin-bottom: -1px; }
+.mk-tabs button:hover { color: var(--ink); }
+.mk-tabs button.is-on { color: var(--accent-ink); border-bottom-color: var(--accent); }
+.mk-leads { margin-bottom: 10px; flex-wrap: wrap; }
+table.mk-t { font-size: 13px; }
+table.mk-t td.n, table.mk-price td.n { white-space: nowrap; }
+#mk-years { width: auto; min-width: 130px; }
+table.mk-t td small, table.mk-price td small { font-size: 11px; }
+table.mk-price th[scope="row"] { min-width: 170px; }
+table.rv-t { font-size: 13px; }
+
 /* Property page: the way back sits where the eye starts, above the property name */
 .page-nav { padding-top: 18px; padding-bottom: 0; width: 100%; box-sizing: border-box; }
 .page-nav + .page { padding-top: 12px; }
@@ -504,3 +519,6 @@ table.t.t-half { width: auto; min-width: 220px; }
   .search { order: 3; flex-basis: 100%; }
   .top-right { margin-left: auto; }
 }
+td.nowrap { white-space: nowrap; }
+.bench-head .btn { white-space: nowrap; }
+table.rv-t td:nth-child(3), table.rv-t td:nth-child(5) { white-space: nowrap; }

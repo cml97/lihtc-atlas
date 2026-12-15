@@ -7,9 +7,15 @@
   const int = (v) => (v == null || isNaN(v) ? null : Math.round(v).toLocaleString());
   const MAX = 4;
   let ALL = [], IDS = [];
+  const DETAIL = {};  // full records (loans, uses) for the deals on screen
+  const dealOf = (id) => DETAIL[id] || ALL.find((r) => r.id === id);
+  function load() {
+    const need = IDS.filter((id) => !DETAIL[id] && ALL.some((r) => r.id === id));
+    return Promise.all(need.map((id) => Atlas.fetchDetail(ALL.find((r) => r.id === id)).then((d) => { DETAIL[id] = d; }, () => {}))).then(render);
+  }
 
   const readIds = () => (new URLSearchParams(location.search).get("ids") || "").split(",").map((s) => s.trim()).filter(Boolean).slice(0, MAX);
-  const setIds = (ids) => { IDS = ids.slice(0, MAX); history.replaceState(null, "", "compare.html?ids=" + IDS.map(encodeURIComponent).join(",")); render(); };
+  const setIds = (ids) => { IDS = ids.slice(0, MAX); history.replaceState(null, "", "compare.html?ids=" + IDS.map(encodeURIComponent).join(",")); load(); };
   const meas = (key) => (r) => { const m = M.byKey[key], v = M.value(m, r); return v == null ? null : M.fmt[m.fmt](v); };
   const loans = (r) => (r.perm_sources || []).filter((s) => /^perm/.test(s.type || "") && s.amount)
     .map((s) => `${s.lender || "Loan"} ${money(s.amount)}${typeof s.rate === "number" ? ` at ${(s.rate * 100).toFixed(2)}%` : ""}`).join("; ") || null;
@@ -51,7 +57,7 @@
   ];
 
   function render() {
-    const deals = IDS.map((id) => ALL.find((r) => r.id === id)).filter(Boolean);
+    const deals = IDS.map(dealOf).filter(Boolean);
     const options = ALL.filter((r) => !IDS.includes(r.id)).sort((a, b) => b.year - a.year || (a.name || "").localeCompare(b.name || ""))
       .map((r) => `<option value="${esc(r.name)} (${r.year} ${r.credit}, ${r.state})" data-id="${esc(r.id)}"></option>`).join("");
     let html = `<div class="bench-head"><div><h1>Compare</h1><p class="bench-sub">Up to ${MAX} applications side by side. Figures as submitted.</p></div>
@@ -83,7 +89,7 @@
     document.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => setIds(IDS.filter((i) => i !== b.dataset.rm))));
     const dl = $("#cmp-dl");
     if (dl) dl.addEventListener("click", () => {
-      const deals = IDS.map((id) => ALL.find((r) => r.id === id)).filter(Boolean);
+      const deals = IDS.map(dealOf).filter(Boolean);
       // one row per measure, one column per deal, as on screen
       const cols = [["Measure", (row) => row.label]].concat(deals.map((r, i) => [r.name, (row) => row.vals[i]]));
       const rows = [];
@@ -95,6 +101,6 @@
   IDS = readIds();
   if (!Atlas.boot()) return;
   Atlas.fetchAll(CFG.dataFiles)
-    .then((rows) => { ALL = rows; render(); })
+    .then((rows) => { ALL = rows; return load(); })
     .catch((err) => { if (err.message !== "Sign-in required") $("#cmp").innerHTML = `<p class="list-empty">Could not load the data (${esc(err.message)}).</p>`; });
 })();
