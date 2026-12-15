@@ -7,7 +7,7 @@
   const DEPTH = [["full", "Full application"], ["list", "DCA list only"]];
 
   const S = { credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(),
-              county: "", depth: new Set(), q: "", sort: "year", sync: true };
+              counties: new Set(), depth: new Set(), q: "", sort: "year" };
   let DATA = [], filtered = [], map, mapReady = false, popup, hot = null;
   const $ = (s) => document.querySelector(s);
 
@@ -20,10 +20,9 @@
     S.tenancy = new Set((p.get("tenancy") || "").split("|").filter(Boolean));
     S.construction = new Set((p.get("construction") || "").split("|").filter(Boolean));
     S.depth = new Set((p.get("depth") || "").split("|").filter(Boolean));
-    S.county = p.get("county") || "";
+    S.counties = new Set((p.get("county") || "").split("|").filter(Boolean));
     S.q = p.get("q") || "";
     S.sort = p.get("sort") || "year";
-    S.sync = p.get("sync") !== "0";
     S.view = p.get("view");
   }
   function writeHash() {
@@ -34,10 +33,9 @@
     if (S.tenancy.size) p.set("tenancy", [...S.tenancy].join("|"));
     if (S.construction.size) p.set("construction", [...S.construction].join("|"));
     if (S.depth.size) p.set("depth", [...S.depth].join("|"));
-    if (S.county) p.set("county", S.county);
+    if (S.counties.size) p.set("county", [...S.counties].join("|"));
     if (S.q) p.set("q", S.q);
     if (S.sort !== "year") p.set("sort", S.sort);
-    if (!S.sync) p.set("sync", "0");
     if (mapReady) {
       const c = map.getCenter();
       p.set("view", `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(2)}`);
@@ -61,7 +59,7 @@
     if (skip !== "tenancy" && S.tenancy.size && !S.tenancy.has(r.tenancy_norm || "")) return false;
     if (skip !== "construction" && S.construction.size && !S.construction.has(r.construction_norm || "")) return false;
     if (skip !== "depth" && S.depth.size && !S.depth.has(depthOf(r))) return false;
-    if (skip !== "county" && S.county && r.county !== S.county) return false;
+    if (skip !== "county" && S.counties.size && !S.counties.has(r.county)) return false;
     if (skip !== "q" && S.q) {
       const terms = S.q.toLowerCase().split(/\s+/).filter(Boolean);
       const blob = r._blob;
@@ -94,13 +92,49 @@
     const years = [...new Set(DATA.map((r) => r.year))].sort();
     renderChips($("#f-year"), "year", years, (r) => r.year);
   }
-  function renderCounty() {
-    const sel = $("#f-county");
+  // County: typeable, several at once. Selected counties show as removable chips before the input.
+  function countyCounts() {
     const counts = new Map();
     for (const r of DATA) if (r.county && matches(r, "county")) counts.set(r.county, (counts.get(r.county) || 0) + 1);
+    return counts;
+  }
+  function renderCounty() {
+    const box = $("#county-chips");
+    box.innerHTML = "";
+    for (const c of [...S.counties].sort()) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip is-on";
+      b.innerHTML = `${esc(c)} <span class="x" aria-label="Remove">×</span>`;
+      b.addEventListener("click", () => { S.counties.delete(c); apply(); });
+      box.appendChild(b);
+    }
+    $("#f-county").placeholder = S.counties.size ? "Add a county" : "Type a county";
+  }
+  function countyMenu(term) {
+    const menu = $("#county-menu");
+    const counts = countyCounts();
     const all = [...new Set(DATA.map((r) => r.county).filter(Boolean))].sort();
-    sel.innerHTML = `<option value="">All counties (${[...counts.values()].reduce((a, b) => a + b, 0)})</option>` +
-      all.map((c) => `<option value="${c}" ${c === S.county ? "selected" : ""}>${c} (${counts.get(c) || 0})</option>`).join("");
+    const t = term.trim().toLowerCase();
+    const hits = all.filter((c) => !S.counties.has(c) && (!t || c.toLowerCase().startsWith(t) || c.toLowerCase().includes(" " + t)))
+      .sort((a, b) => (t ? 0 : (counts.get(b) || 0) - (counts.get(a) || 0)) || a.localeCompare(b)).slice(0, 10);
+    menu.innerHTML = "";
+    if (!hits.length) { menu.hidden = true; return; }
+    hits.forEach((c, i) => {
+      const d = document.createElement("div");
+      d.className = "menu-item" + (i === 0 ? " is-first" : "");
+      d.setAttribute("role", "option");
+      d.innerHTML = `<span>${esc(c)}</span><span class="n">${(counts.get(c) || 0).toLocaleString()}</span>`;
+      d.addEventListener("mousedown", (e) => { e.preventDefault(); pickCounty(c); });
+      menu.appendChild(d);
+    });
+    menu.hidden = false;
+  }
+  function pickCounty(c) {
+    S.counties.add(c);
+    $("#f-county").value = "";
+    $("#county-menu").hidden = true;
+    apply();
   }
   function renderRail() {
     $("#credit").querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.credit));
@@ -110,9 +144,11 @@
     renderChips($("#f-construction"), "construction", CONSTRUCTION, (r) => r.construction_norm || "", ["New construction", "Rehab", "Mixed"]);
     renderChips($("#f-depth"), "depth", DEPTH.map((d) => d[0]), depthOf, DEPTH.map((d) => d[1]));
     renderCounty();
-    $("#sync").checked = S.sync;
     $("#sort").value = S.sort;
     if ($("#q").value !== S.q) $("#q").value = S.q;
+    const active = S.credit !== "all" || S.status.size || S.year.size || S.tenancy.size || S.construction.size ||
+      S.depth.size || S.counties.size || S.q;
+    $("#clear").classList.toggle("is-active", !!active);
   }
 
   // ---------- list ----------
@@ -132,19 +168,19 @@
     let rows = filtered.slice();
     let inView = rows, noLoc = [];
     const mapOn = mapReady && $("#map").getBoundingClientRect().width > 0;  // hidden on small screens in list view
-    if (S.sync && mapOn) {
+    if (mapOn) {  // the list always follows the map
       const b = map.getBounds();
       inView = rows.filter((r) => r.lat && b.contains([r.lon, r.lat]));
       noLoc = rows.filter((r) => !r.lat);
     }
     sortRows(inView);
-    const title = S.sync && mapOn ? `${inView.length.toLocaleString()} in view` : `${rows.length.toLocaleString()} applications`;
+    const title = mapOn ? `${inView.length.toLocaleString()} on the map` : `${rows.length.toLocaleString()} applications`;
     $("#results-title").textContent = title;
     const frag = document.createDocumentFragment();
     if (!inView.length && !noLoc.length) {
       const d = document.createElement("li");
       d.className = "list-empty";
-      d.textContent = rows.length ? "Nothing in the current map view. Zoom out or turn off “List follows the map”." : "No applications match these filters.";
+      d.textContent = rows.length ? "Nothing on this part of the map. Zoom out to see more." : "No applications match these filters.";
       frag.appendChild(d);
     }
     const mk = (r) => {
@@ -154,8 +190,9 @@
       a.href = `property.html?id=${encodeURIComponent(r.id)}`;
       a.dataset.id = r.id;
       const place = [r.city, r.county ? r.county + " County" : null].filter(Boolean).join(", ");
+      const credit = r.credit === "9%" ? "tag tag-9" : "tag tag-4";
       a.innerHTML = `<div><span class="row-name">${esc(r.name)}</span> <span class="row-place">${esc(place)}</span></div>
-        <div class="row-meta"><span>${r.year} ${r.credit}${r.twin ? " twin" : ""}</span><span class="${statusClass(r.status)}">${esc(r.status)}</span><span>${fmtUnits(r.total_units)}</span>${r.coord_approx ? '<span class="approx">approx. location</span>' : ""}</div>`;
+        <div class="row-meta"><span class="${credit}">${r.year} ${r.credit}</span>${r.twin ? '<span class="tag tag-twin">twin</span>' : ""}<span class="${statusClass(r.status)}">${esc(r.status === "Pending / unknown" ? "Pending" : r.status)}</span><span>${fmtUnits(r.total_units)}</span>${r.coord_approx ? '<span class="approx">approx. location</span>' : ""}</div>`;
       a.addEventListener("mouseenter", () => highlight(r.id));
       a.addEventListener("mouseleave", () => highlight(null));
       li.appendChild(a);
@@ -195,10 +232,23 @@
       attributionControl: { compact: true },
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.scrollZoom.setWheelZoomRate(1 / 150);  // default 1/450: one wheel notch zooms about three times as far
+    map.scrollZoom.setZoomRate(1 / 40);        // trackpads (default 1/100)
     map.on("load", () => {
+      // Positron draws state and country lines very faintly; give them real weight so Georgia reads as a state.
+      for (const l of map.getStyle().layers) {
+        if (l.type !== "line" || !/boundary/.test(l.id)) continue;
+        const state = /state|admin_level_4|_4/.test(l.id), country = /country/.test(l.id);
+        if (!state && !country) continue;
+        map.setPaintProperty(l.id, "line-color", state ? "#4a5a78" : "#2b3a57");
+        map.setPaintProperty(l.id, "line-width", ["interpolate", ["linear"], ["zoom"], 3, state ? 0.8 : 1.2, 7, state ? 1.8 : 2.2, 12, state ? 2.6 : 3]);
+        map.setPaintProperty(l.id, "line-opacity", 1);
+        try { map.setPaintProperty(l.id, "line-dasharray", [1, 0]); } catch (e) {}
+      }
       const is = (s) => ["==", ["get", "status"], s];
       map.addSource("apps", {
-        type: "geojson", data: toGeoJSON(filtered), cluster: true, clusterRadius: 40, clusterMaxZoom: 11,
+        // Clusters only at state level (zoom 8 and out); from metro level in, every application is its own point.
+        type: "geojson", data: toGeoJSON(filtered), cluster: true, clusterRadius: 34, clusterMaxZoom: 8,
         clusterProperties: {
           awarded: ["+", ["case", is("Awarded"), 1, 0]],
           notaw: ["+", ["case", ["any", is("Not awarded"), is("Withdrawn")], 1, 0]],
@@ -208,7 +258,7 @@
       map.addLayer({
         id: "points", type: "circle", source: "apps", filter: ["!", ["has", "point_count"]],
         paint: {
-          "circle-radius": ["case", ["==", ["get", "approx"], 1], 5, 6.5],
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["case", ["==", ["get", "approx"], 1], 4, 5], 12, ["case", ["==", ["get", "approx"], 1], 5.5, 7]],
           "circle-color": ["match", ["get", "status"], "Awarded", "#3b7f83", "Not awarded", "#7f8ca0", "Withdrawn", "#b9c0cb", "#f29651"],
           "circle-opacity": ["case", ["==", ["get", "approx"], 1], 0.55, 1],
           "circle-stroke-color": "#ffffff",
@@ -231,7 +281,7 @@
       map.on("mouseleave", "points", () => { map.getCanvas().style.cursor = ""; popup.remove(); highlightRow(null); });
       map.on("click", "points", (e) => { location.href = `property.html?id=${encodeURIComponent(e.features[0].properties.id)}`; });
       map.on("render", updateClusterMarkers);
-      map.on("moveend", () => { if (S.sync) renderList(); writeHash(); });
+      map.on("moveend", () => { renderList(); writeHash(); });
       mapReady = true;
       if (S.view) {
         const [lng, lat, z] = S.view.split(",").map(Number);
@@ -328,15 +378,22 @@
       S.credit = b.dataset.v;
       apply();
     });
-    $("#f-county").addEventListener("change", (e) => { S.county = e.target.value; apply(); });
+    const ci = $("#f-county");
+    ci.addEventListener("input", () => countyMenu(ci.value));
+    ci.addEventListener("focus", () => countyMenu(ci.value));
+    ci.addEventListener("blur", () => setTimeout(() => { $("#county-menu").hidden = true; }, 120));
+    ci.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { const first = $("#county-menu .menu-item.is-first span"); if (first && !$("#county-menu").hidden) { e.preventDefault(); pickCounty(first.textContent); } }
+      if (e.key === "Escape") { $("#county-menu").hidden = true; ci.blur(); }
+      if (e.key === "Backspace" && !ci.value && S.counties.size) { S.counties.delete([...S.counties].sort().pop()); apply(); }
+    });
     let t;
     $("#q").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { S.q = e.target.value.trim(); apply(); }, 120); });
     $("#clear").addEventListener("click", () => {
       S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear();
-      S.county = ""; S.q = ""; $("#q").value = "";
+      S.counties.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = "";
       apply();
     });
-    $("#sync").addEventListener("change", (e) => { S.sync = e.target.checked; renderList(); writeHash(); });
     $("#sort").addEventListener("change", (e) => { S.sort = e.target.value; renderList(); writeHash(); });
     $("#btn-filters").addEventListener("click", (e) => {
       const open = $("#filters").classList.toggle("is-open");

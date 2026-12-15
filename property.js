@@ -176,6 +176,35 @@
     return `<section class="sec rounds"><h2>Other rounds for this property<small>matched by name and county</small></h2>${links}</section>`;
   }
 
+  // Where to look up the parcel and its owner. Most Georgia counties run on qPublic (Schneider Geospatial), whose
+  // search page follows one pattern; the metro counties run their own sites. No county exposes a stable per-parcel
+  // link from an address alone, so these open the county's search with the address shown here to paste in.
+  const ASSESSOR = {
+    Fulton: "https://iaspublicaccess.fultoncountyga.gov/search/commonsearch.aspx?mode=address",
+    DeKalb: "https://publicaccess.dekalbcountyga.gov/search/commonsearch.aspx?mode=address",
+    Cobb: "https://www.cobbassessor.org/cobbga/search/commonsearch.aspx?mode=address",
+    Gwinnett: "https://gwinnettassessor.manatron.com/IWantTo/PropertyGISSearch.aspx",
+    Chatham: "https://boa.chathamcountyga.gov/property-record-search",
+    Clayton: "https://publicaccess.claytoncountyga.gov/search/commonsearch.aspx?mode=address",
+  };
+  function assessorUrl(county) {
+    if (!county) return null;
+    if (ASSESSOR[county]) return ASSESSOR[county];
+    const app = county.replace(/[^A-Za-z]/g, "") + "CountyGA";
+    return `https://qpublic.schneidercorp.com/Application.aspx?App=${app}&Layer=Parcels&PageType=Search`;
+  }
+  function lookup(r) {
+    const addr = [r.street, r.city, "GA", r.zip].filter(Boolean).join(", ");
+    const a = assessorUrl(r.county);
+    const q = encodeURIComponent(addr);
+    return `<section class="sec lookup"><h2>Look up the property<small>ownership is blank in DCA's public files</small></h2>
+      <dl class="kv">
+        ${a ? `<dt>${esc(r.county)} County assessor</dt><dd><a href="${esc(a)}" target="_blank" rel="noopener">Open the county's parcel search</a> and paste the address: <span class="addr-copy" title="Click to copy">${esc(addr)}</span></dd>` : ""}
+        <dt>Map</dt><dd><a href="https://www.google.com/maps/search/?api=1&query=${r.lat && !r.coord_approx ? `${r.lat},${r.lon}` : q}" target="_blank" rel="noopener">Google Maps</a>${r.street ? ` (<a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${r.lat},${r.lon}" target="_blank" rel="noopener">street view</a>)` : ""}</dd>
+        <dt>Georgia corporations</dt><dd><a href="https://ecorp.sos.ga.gov/BusinessSearch" target="_blank" rel="noopener">Secretary of State business search</a> for the ownership entity${r.owner_entity ? `: ${esc(r.owner_entity)}` : ""}</dd>
+      </dl></section>`;
+  }
+
   function source(r) {
     const lists = (r.list_files || []).map((f) => f.replace(/_/g, " ").replace(/\.xlsx$/, "")).join("; ");
     return `<section class="sec src"><h2>Source</h2><dl class="kv">
@@ -193,9 +222,11 @@
       const r = all.find((x) => x.id === id);
       if (!r) { $("#prop").innerHTML = `<p class="list-empty">No application with id ${esc(id)}.</p>`; return; }
       document.title = `${r.name} | LIHTC Applicant Atlas`;
-      $("#prop").innerHTML = header(r) + figures(r) + unitMix(r) + sources(r) + parties(r) + site(r) +
+      $("#prop").innerHTML = header(r) + figures(r) + unitMix(r) + sources(r) + parties(r) + lookup(r) + site(r) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
         rounds(r, all) + source(r);
+      const ac = document.querySelector(".addr-copy");
+      if (ac) ac.addEventListener("click", () => { navigator.clipboard && navigator.clipboard.writeText(ac.textContent).then(() => { ac.classList.add("copied"); setTimeout(() => ac.classList.remove("copied"), 1200); }); });
     })
     .catch((err) => { if (err.message !== "Sign-in required") $("#prop").innerHTML = `<p class="list-empty">Could not load the data (${esc(err.message)}).</p>`; });
 })();

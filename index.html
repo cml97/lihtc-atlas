@@ -46,7 +46,13 @@
   <div class="fgroup"><span class="flabel">Year</span><div id="f-year" class="chips"></div></div>
   <div class="fgroup"><span class="flabel">Tenancy</span><div id="f-tenancy" class="chips"></div></div>
   <div class="fgroup"><span class="flabel">Construction</span><div id="f-construction" class="chips"></div></div>
-  <div class="fgroup"><label class="flabel" for="f-county">County</label><select id="f-county"></select></div>
+  <div class="fgroup"><label class="flabel" for="f-county">County</label>
+    <div class="county-box" id="county-box">
+      <div id="county-chips" class="chips"></div>
+      <input id="f-county" type="text" placeholder="Type a county" autocomplete="off" aria-autocomplete="list" aria-controls="county-menu">
+      <div id="county-menu" class="menu" role="listbox" hidden></div>
+    </div>
+  </div>
   <div class="fgroup"><span class="flabel">Record</span><div id="f-depth" class="chips"></div></div>
   <div class="fgroup fgroup-end">
     <button id="clear" class="btn btn-link" type="button">Clear filters</button>
@@ -57,7 +63,6 @@
   <section class="results" aria-label="Results">
     <div class="results-head">
       <span id="results-title"></span>
-      <label class="check sync"><input type="checkbox" id="sync" checked> <span>Follows the map</span></label>
       <label class="sort">Sort <select id="sort">
         <option value="year">Newest round</option>
         <option value="name">Name</option>

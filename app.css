@@ -161,8 +161,25 @@ body.atlas .top, body.atlas .filters { flex: none; }
 .chip:hover { border-color: var(--accent); }
 .chip.is-on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chip.is-zero { color: var(--ink-3); }
-.chip .n { font-size: 12px; color: var(--ink-3); }
+.chip .n { font-size: 12px; color: var(--ink-3); display: inline-block; min-width: 3ch; text-align: right; }  /* fixed width so chips never shift */
 .chip.is-on .n { color: rgba(255,255,255,0.75); }
+.chip .x { font-size: 15px; line-height: 1; margin-left: 2px; opacity: 0.8; }
+.btn-link.is-active { color: #c0392b; font-weight: 600; }
+
+/* County combobox */
+.county-box { position: relative; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.county-box input { height: 26px; width: 150px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--ground); font-size: 13px; }
+.county-box input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
+.menu { position: absolute; top: 100%; left: 0; z-index: 20; min-width: 220px; margin-top: 4px; background: var(--ground); border: 1px solid var(--line-strong); border-radius: 4px; box-shadow: 0 4px 14px rgba(8,25,55,0.14); padding: 4px 0; }
+.menu-item { display: flex; justify-content: space-between; gap: 16px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
+.menu-item:hover, .menu-item.is-first { background: var(--accent-soft); }
+.menu-item .n { color: var(--ink-3); font-size: 12px; }
+
+/* List tags */
+.tag { display: inline-block; padding: 0 6px; height: 18px; line-height: 18px; border-radius: 3px; font-size: 12px; font-weight: 600; }
+.tag-9 { background: var(--ink); color: #fff; }
+.tag-4 { background: var(--accent-soft); color: var(--accent-ink); }
+.tag-twin { background: var(--panel-2); color: var(--ink-2); font-weight: 500; }
 
 select {
   width: 100%;
@@ -205,7 +222,7 @@ select {
 .row:hover, .row.is-hot { background: var(--accent-soft); text-decoration: none; }
 .row-name { font-weight: 600; }
 .row-place { color: var(--ink-2); }
-.row-meta { margin-top: 2px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 0 10px; }
+.row-meta { margin-top: 4px; font-size: 13px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
 .row-meta .st::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; background: var(--muted-point); }
 .row-meta .status-awarded { color: var(--accent-ink); font-weight: 600; }
 .row-meta .status-awarded::before { background: var(--accent); }
@@ -325,6 +342,8 @@ table.t td.muted { color: var(--ink-3); }
 .kv dd.muted { color: var(--ink-3); }
 
 .narrative { max-width: 760px; white-space: pre-line; color: var(--ink); font-size: 14.5px; }
+.addr-copy { cursor: copy; border-bottom: 1px dashed var(--line-strong); }
+.addr-copy.copied::after { content: " copied"; color: var(--accent-ink); font-size: 12px; }
 .rounds a { display: inline-block; margin-right: 14px; }
 .check-note { margin-top: 10px; font-size: 13px; color: var(--ink-2); border-left: 0; padding: 8px 10px; background: var(--panel); border-radius: 3px; }
 .src a { word-break: break-all; }
