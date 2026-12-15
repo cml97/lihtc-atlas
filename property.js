@@ -180,18 +180,17 @@
   // search page follows one pattern; the metro counties run their own sites. No county exposes a stable per-parcel
   // link from an address alone, so these open the county's search with the address shown here to paste in.
   const ASSESSOR = {
-    Fulton: "https://iaspublicaccess.fultoncountyga.gov/search/commonsearch.aspx?mode=address",
-    DeKalb: "https://publicaccess.dekalbcountyga.gov/search/commonsearch.aspx?mode=address",
-    Cobb: "https://www.cobbassessor.org/cobbga/search/commonsearch.aspx?mode=address",
-    Gwinnett: "https://gwinnettassessor.manatron.com/IWantTo/PropertyGISSearch.aspx",
-    Chatham: "https://boa.chathamcountyga.gov/property-record-search",
+    Fulton: "https://www.fultonassessor.org/",
+    DeKalb: "https://dekalbcountyga.gov/departments/property-appraisal/property-search-and-values",
+    Gwinnett: "https://www.gwinnettcounty.gov/government/departments/county-administrator/assessor",
+    Chatham: "https://boa.chathamcountyga.gov/",
     Clayton: "https://publicaccess.claytoncountyga.gov/search/commonsearch.aspx?mode=address",
   };
   function assessorUrl(county) {
     if (!county) return null;
     if (ASSESSOR[county]) return ASSESSOR[county];
-    const app = county.replace(/[^A-Za-z]/g, "") + "CountyGA";
-    return `https://qpublic.schneidercorp.com/Application.aspx?App=${app}&Layer=Parcels&PageType=Search`;
+    // qpublic.net/ga/<county>/ forwards to the county's qPublic search (most Georgia counties use it)
+    return `https://qpublic.net/ga/${county.toLowerCase().replace(/[^a-z]/g, "")}/`;
   }
   function lookup(r) {
     const addr = [r.street, r.city, "GA", r.zip].filter(Boolean).join(", ");
