@@ -117,7 +117,7 @@
 
   // ---------- list ----------
   const fmtUnits = (n) => (n ? `${Math.round(n).toLocaleString()} units` : "");
-  function statusClass(s) { return s === "Awarded" ? "status-awarded" : s === "Not awarded" || s === "Withdrawn" ? "status-not" : "status-pending"; }
+  function statusClass(s) { return "st " + (s === "Awarded" ? "status-awarded" : s === "Not awarded" || s === "Withdrawn" ? "status-not" : "status-pending"); }
   function sortRows(rows) {
     const by = S.sort;
     return rows.sort((a, b) => {
@@ -209,10 +209,10 @@
         id: "points", type: "circle", source: "apps", filter: ["!", ["has", "point_count"]],
         paint: {
           "circle-radius": ["case", ["==", ["get", "approx"], 1], 5, 6.5],
-          "circle-color": ["match", ["get", "status"], "Awarded", "#3b7f83", "Not awarded", "#9aa5b1", "Withdrawn", "#c3c9d0", "#ffffff"],
-          "circle-opacity": ["case", ["==", ["get", "approx"], 1], 0.5, 1],
-          "circle-stroke-color": ["match", ["get", "status"], "Awarded", "#ffffff", "Not awarded", "#ffffff", "Withdrawn", "#ffffff", "#081937"],
-          "circle-stroke-width": ["match", ["get", "status"], "Awarded", 1.2, "Not awarded", 1.2, "Withdrawn", 1.2, 1.6],
+          "circle-color": ["match", ["get", "status"], "Awarded", "#3b7f83", "Not awarded", "#7f8ca0", "Withdrawn", "#b9c0cb", "#f29651"],
+          "circle-opacity": ["case", ["==", ["get", "approx"], 1], 0.55, 1],
+          "circle-stroke-color": "#ffffff",
+          "circle-stroke-width": 1.3,
         },
       });
       map.addLayer({
@@ -243,7 +243,7 @@
   // Cluster markers: a donut of the status mix with the count inside, so a group reads as "33 applications,
   // mostly awarded" rather than a bare number. HTML markers are rebuilt from the source's cluster features.
   const markers = {}, markersOnScreen = {};
-  const DONUT = [["awarded", "#3b7f83"], ["notaw", "#9aa5b1"], ["pend", "#e4e8ec"]];
+  const DONUT = [["awarded", "#3b7f83"], ["notaw", "#9aa5b1"], ["pend", "#f29651"]];
   function donut(p) {
     const n = p.point_count;
     const r = n >= 100 ? 24 : n >= 30 ? 20 : n >= 10 ? 17 : 14;
@@ -356,7 +356,7 @@
   // ---------- boot ----------
   readHash();
   wire();
-  if (!Atlas.boot()) { initMap(); return; }  // signed out: show the basemap behind the sign-in panel
+  if (!Atlas.boot()) return;  // signed out: the sign-in card covers the page
   Atlas.fetchData(CFG.dataFile)
     .then((rows) => {
       DATA = rows;
@@ -365,7 +365,7 @@
       initMap();
     })
     .catch((err) => {
-      if (err.message === "Sign-in required") { if (!mapReady) initMap(); return; }
+      if (err.message === "Sign-in required") return;
       $("#list").innerHTML = `<li class="list-empty">Could not load the data (${esc(err.message)}). Reload, or sign out and back in.</li>`;
     });
 })();

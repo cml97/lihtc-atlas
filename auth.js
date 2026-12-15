@@ -41,15 +41,17 @@ window.Atlas = (function () {
   function promptSignIn() {
     document.documentElement.classList.add("locked");
     if (document.getElementById("gate")) return;
-    // A plain panel over the real header and basemap, not a splash page.
+    // Same look as the PBS8 Property Database sign-in (Charlie's choice): navy page, white card.
     const gate = document.createElement("div");
     gate.id = "gate";
-    gate.className = "gate-panel";
-    gate.innerHTML = `<h1>Sign in to open the atlas</h1>
-      <p>Every 4% and 9% LIHTC application in Georgia since 2022, with a page for each property.</p>
-      <a class="btn btn-primary gate-go">Sign in with your work account</a>
-      <p class="gate-small">Greysteel accounts only.</p>`;
-    (document.querySelector(".map-wrap") || document.querySelector("main") || document.body).appendChild(gate);
+    gate.innerHTML = `<div class="gate-card">
+      <div class="gate-firm">Greysteel</div>
+      <h1>LIHTC Applicant Atlas</h1>
+      <div class="gate-by">Created by Charlie Lederberg</div>
+      <p>Sign in with your Greysteel account to continue.</p>
+      <a class="gate-go"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><rect x="0" y="0" width="8.5" height="8.5" fill="#f25022"/><rect x="9.5" y="0" width="8.5" height="8.5" fill="#7fba00"/><rect x="0" y="9.5" width="8.5" height="8.5" fill="#00a4ef"/><rect x="9.5" y="9.5" width="8.5" height="8.5" fill="#ffb900"/></svg>Sign in with Microsoft</a>
+    </div>`;
+    document.body.appendChild(gate);
     gate.querySelector(".gate-go").href = signInUrl();
   }
   function paintSession() {
