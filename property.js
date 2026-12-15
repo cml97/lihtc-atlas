@@ -69,7 +69,8 @@
     let title, text;
     if (r.state === "VA") {
       title = full ? "Full application" : r.data_depth && r.data_depth.startsWith("Scanned") ? "Scanned application" : "Rankings only";
-      text = full ? "Figures are as submitted by the applicant in Virginia Housing's Application for Reservation, not underwritten or final. 4% bond applications may have changed before the 42M letter."
+      text = full ? "Figures are as submitted by the applicant in Virginia Housing's Application for Reservation, not underwritten or final. 4% bond applications may have changed before the 42M letter." +
+          (/OCR/.test(r.data_depth) ? " Virginia Housing posted this one as a scan; it was read by OCR, so check key figures against the source file." : "")
         : title === "Scanned application" ? "Virginia Housing posted this application as a scan with no text, so its figures were not extracted. Open the source file for the details."
         : "Virginia Housing ranked this application but did not post it; only the rankings fields are available.";
     } else {
@@ -83,6 +84,7 @@
     if (!r.lat || !window.maplibregl) return;
     const m = new maplibregl.Map({ container: "minimap", style: CFG.basemapStyle, center: [r.lon, r.lat], zoom: r.coord_approx ? 11 : 14, attributionControl: { compact: true }, scrollZoom: false });
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    m.on("load", () => { Atlas.strongBorders(m); Atlas.addSatellite(m, "atlasSatProperty", true); });  // the site from above by default
     const el = document.createElement("div");
     el.className = "pin pin-" + (r.status === "Awarded" ? "awarded" : r.status === "Not awarded" || r.status === "Withdrawn" ? "not" : "pending");
     new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([r.lon, r.lat]).addTo(m);
@@ -190,7 +192,11 @@
       <table class="t"><thead><tr><th>Source</th><th>Lender or investor</th><th class="n">Amount</th><th class="n">Share</th><th class="n">Rate</th><th class="n">Term</th><th class="n">Amort.</th><th>Type</th></tr></thead>
       <tbody>${rows}<tr class="total"><td>Total sources</td><td></td><td class="n">${money(total)}</td><td class="n">100%</td><td colspan="4"></td></tr>
       ${r.tdc ? `<tr><td>Total development cost</td><td></td><td class="n">${money(r.tdc)}</td><td colspan="5" class="muted">${gap != null && Math.abs(gap) >= 1 ? (gap > 0 ? "surplus " : "shortage ") + money(Math.abs(gap)) : "balances"}</td></tr>` : ""}</tbody></table>
-      ${flagged ? `<p class="check-note">The lines above add to ${money(total)} but the application's own total permanent financing is ${money(r.sources_total_template)}; a line was missed in extraction. Check the source file.</p>` : unbalanced ? `<p class="check-note">As submitted, permanent sources differ from total development cost by ${money(Math.abs(gap))} (the application's own surplus/shortage line).</p>` : ""}
+      ${flagged ? `<p class="check-note">The lines above add to ${money(total)} but the application's own total permanent financing is ${money(r.sources_total_template)}; a line was missed in extraction. Check the source file.</p>`
+        : unbalanced && /OCR/.test(r.data_depth || "") ? `<p class="check-note">These sources fall ${money(Math.abs(gap))} ${gap < 0 ? "short of" : "over"} total development cost. This application was read by OCR from a scan, so a line was probably misread or missed; check the source file.</p>`
+        : unbalanced && r.state === "VA" ? `<p class="check-note">These sources differ from total development cost by ${money(Math.abs(gap))}. Check the source file; a line may be missing from the extraction.</p>`
+        : unbalanced ? `<p class="check-note">As submitted, permanent sources differ from total development cost by ${money(Math.abs(gap))} (the application's own surplus/shortage line).</p>` : ""}
+      ${r.sources_note ? `<p class="muted">Permanent loans: ${esc(r.sources_note)}.</p>` : ""}
       ${(r.gov_sources || []).length ? `<p>Government sources checked on the application: ${r.gov_sources.map(esc).join("; ")}.</p>` : ""}
       ${r.gov_funds && Object.keys(r.gov_funds).length ? `<p>Government funds in the financing: ${Object.entries(r.gov_funds).map(([k, v]) => `${esc(k)} ${money(v)}`).join("; ")}.</p>` : ""}
     </section>`;
@@ -427,8 +433,14 @@
       </ul></section>`;
   }
 
+  // PBS8 link: open the property, and also filter Mason's table to its name and state, so the link still lands on
+  // the right row if PBS8 cannot open the property directly.
+  const pbs8Link = (x, state) => `https://mrare-cmd.github.io/HAP-Database/#property=${encodeURIComponent(x.property_id)}` +
+    (x.name ? `&name=${encodeURIComponent(x.name)}` : "") + (state ? `&state=${encodeURIComponent(state)}` : "");
   function section8(r) {
     const s = r.section8;
+    if (s) s.link = pbs8Link(s, r.state);
+    if (r.section8_nearby) r.section8_nearby.link = pbs8Link(r.section8_nearby, r.state);
     if (!s && !r.pbra_claimed && !r.section8_nearby) return "";
     let body = "";
     if (s) {
@@ -470,7 +482,7 @@
     .then((all) => {
       const r = all.find((x) => x.id === id);
       if (!r) { $("#prop").innerHTML = `<p class="list-empty">No application with id ${esc(id)}.</p>`; return; }
-      document.title = `${r.name} | LIHTC Applicant Atlas`;
+      document.title = `${r.name} | LIHTC Application Atlas`;
       $("#prop").innerHTML = header(r) +
         `<div class="prop-grid"><div class="prop-main">` +
         figures(r) + unitMix(r) + unitRents(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + developerDeals(r, all) +

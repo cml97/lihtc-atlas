@@ -1,4 +1,4 @@
-# LIHTC Applicant Atlas
+# LIHTC Application Atlas
 
 A map of every 4% and 9% LIHTC application from the last five years, with a page per property. Georgia first.
 

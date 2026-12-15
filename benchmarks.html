@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Benchmarks | LIHTC Application Atlas</title>
+<meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body class="bench-page">
+<header class="top">
+  <div class="brand">
+    <a href="index.html" class="wordmark"><img src="favicon.svg" alt="" width="20" height="20">LIHTC Application Atlas</a>
+  </div>
+  <nav class="top-nav" aria-label="Pages"><a href="index.html" id="nav-map">Map</a><a href="benchmarks.html" class="is-on" aria-current="page">Benchmarks</a></nav>
+  <div class="top-right"><span id="count" class="count" aria-live="polite"></span><span id="session" class="session"></span></div>
+</header>
+
+<div id="filters" class="filters" aria-label="Filters">
+  <div class="fgroup"><span class="flabel">State</span><div class="segmented" id="b-state" role="group" aria-label="State"></div></div>
+  <div class="fgroup"><span class="flabel">Credit</span>
+    <div class="segmented" id="b-credit" role="group" aria-label="Credit type">
+      <button type="button" data-v="all">All</button><button type="button" data-v="4%">4%</button><button type="button" data-v="9%">9%</button>
+    </div>
+  </div>
+  <div class="fgroup"><span class="flabel">Status</span><div id="b-status" class="chips"></div></div>
+  <div class="fgroup"><span class="flabel">Year</span><div id="b-year" class="chips"></div></div>
+  <div class="fgroup"><span class="flabel">Tenancy</span><div id="b-tenancy" class="chips"></div></div>
+  <div class="fgroup"><span class="flabel">Construction</span><div id="b-construction" class="chips"></div></div>
+  <div class="fgroup"><label class="flabel" for="b-compare">Compare by</label>
+    <select id="b-compare">
+      <option value="">Nothing (one column)</option>
+      <option value="credit">Credit type</option>
+      <option value="construction">Construction</option>
+      <option value="tenancy">Tenancy</option>
+      <option value="status">Status</option>
+      <option value="year">Year</option>
+      <option value="state">State</option>
+    </select>
+  </div>
+  <div class="fgroup fgroup-end"><button id="b-clear" class="btn btn-link" type="button">Clear filters</button></div>
+</div>
+
+<main class="page bench" id="bench">
+  <p class="list-empty">Loading…</p>
+</main>
+
+<script src="config.js"></script>
+<script src="auth.js"></script>
+<script src="benchmarks.js"></script>
+</body>
+</html>

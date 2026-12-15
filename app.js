@@ -1,4 +1,4 @@
-/* LIHTC Applicant Atlas: map + filter rail + results list. Vanilla JS, no build step. */
+/* LIHTC Application Atlas: map + filter rail + results list. Vanilla JS, no build step. */
 (function () {
   const CFG = window.ATLAS_CONFIG;
   const STATUSES = ["Awarded", "Not awarded", "Applied", "Pending / unknown", "Withdrawn"];
@@ -373,16 +373,8 @@
     map.scrollZoom.setWheelZoomRate(1 / 150);  // default 1/450: one wheel notch zooms about three times as far
     map.scrollZoom.setZoomRate(1 / 40);        // trackpads (default 1/100)
     map.on("load", () => {
-      // Positron draws state and country lines very faintly; give them real weight so Georgia reads as a state.
-      for (const l of map.getStyle().layers) {
-        if (l.type !== "line" || !/boundary/.test(l.id)) continue;
-        const state = /state|admin_level_4|_4/.test(l.id), country = /country/.test(l.id);
-        if (!state && !country) continue;
-        map.setPaintProperty(l.id, "line-color", state ? "#4a5a78" : "#2b3a57");
-        map.setPaintProperty(l.id, "line-width", ["interpolate", ["linear"], ["zoom"], 3, state ? 0.8 : 1.2, 7, state ? 1.8 : 2.2, 12, state ? 2.6 : 3]);
-        map.setPaintProperty(l.id, "line-opacity", 1);
-        try { map.setPaintProperty(l.id, "line-dasharray", [1, 0]); } catch (e) {}
-      }
+      Atlas.strongBorders(map);
+      Atlas.addSatellite(map, "atlasSatMap", false);  // imagery under the borders, labels and points; off by default
       const is = (s) => ["==", ["get", "status"], s];
       map.addSource("apps", {
         // Clusters only at state level (zoom 8 and out); from metro level in, every application is its own point.
