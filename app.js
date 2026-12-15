@@ -66,6 +66,7 @@
     const take = (re, fn) => { s = s.replace(re, (m, g1) => { fn(g1); return " "; }); };
     take(/ (virginia|va) /g, () => { out.state = "VA"; out.understood.push("Virginia"); });
     take(/ (georgia|ga) /g, () => { out.state = "GA"; out.understood.push("Georgia"); });
+    take(/ (ohio|oh) /g, () => { out.state = "OH"; out.understood.push("Ohio"); });
     take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
     take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
     take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });

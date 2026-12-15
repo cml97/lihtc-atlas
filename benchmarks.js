@@ -135,7 +135,7 @@
   // ---- table ---------------------------------------------------------------------------------------------------
   function describe() {
     const bits = [];
-    bits.push(S.state ? (CFG.states[S.state] || {}).name || S.state : "Georgia and Virginia");
+    bits.push(S.state ? (CFG.states[S.state] || {}).name || S.state : "All states");
     if (S.credit !== "all") bits.push(S.credit);
     for (const k of ["status", "tenancy", "construction"]) if (S[k].size) bits.push([...S[k]].join(" or ").toLowerCase());
     if (S.year.size) bits.push([...S.year].sort().join(", "));
@@ -211,10 +211,10 @@
       }).join("");
       html += `<div class="bench-scroll"><table class="t bench-t bench-cmp"><thead><tr><th>Measure <small>average, with median and number of deals</small></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
     }
-    html += `<p class="bench-note">Figures are as submitted in each application to ${S.state ? esc((CFG.states[S.state] || {}).agency || "the state agency") : "Georgia DCA or Virginia Housing"}, not underwritten or final.
+    html += `<p class="bench-note">Figures are as submitted in each application to ${S.state ? esc((CFG.states[S.state] || {}).agency || "the state agency") : "the state agency (Georgia DCA, OHFA or Virginia Housing)"}, not underwritten or final.
       Each measure counts only the applications that report it, so the number of deals differs by row; values outside a plausible range
-      (usually a typo or a misread scan) are left out and counted. Georgia's credit price is the federal price; Virginia's application
-      quotes federal only. Medians resist outliers better than averages when a slice has few deals.</p>`;
+      (usually a typo or a misread scan) are left out and counted. Credit price is the federal price in every state. Ohio's figures come from OHFA's proposal summaries,
+      and its base hard costs include the contractor's fees (the summary does not split them out). Medians resist outliers better than averages when a slice has few deals.</p>`;
     $("#bench").innerHTML = html;
   }
 

@@ -8,11 +8,12 @@ var LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !/[?
 window.ATLAS_CONFIG = {
   dataBase: LOCAL ? "../data" : "https://fha-loan-data.clederberg.workers.dev/lihtc",
   // One file per state, written by tools/merge_<state>.py. A state whose file is missing is skipped.
-  dataFiles: ["ga_applications.json", "va_applications.json"],
-  states: { GA: { name: "Georgia", agency: "Georgia DCA" }, VA: { name: "Virginia", agency: "Virginia Housing" } },
+  dataFiles: ["ga_applications.json", "va_applications.json", "oh_applications.json"],
+  states: { GA: { name: "Georgia", agency: "Georgia DCA" }, VA: { name: "Virginia", agency: "Virginia Housing" },
+            OH: { name: "Ohio", agency: "OHFA" } },
   basemapStyle: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
   // Aerial imagery: USGS The National Map (USDA NAIP orthoimagery), public domain, no key. US only.
   imageryTiles: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
   imageryAttribution: "Imagery: USDA, USGS The National Map",
-  bounds: [[-85.75, 30.25], [-75.2, 39.5]],  // Georgia through Virginia; the map fits the data once loaded
+  bounds: [[-85.75, 30.25], [-75.2, 42.0]],  // Georgia through Ohio and Virginia; the map fits the data once loaded
 };

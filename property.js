@@ -67,7 +67,11 @@
   function depthNote(r) {
     const full = r.data_depth && r.data_depth.startsWith("Full");
     let title, text;
-    if (r.state === "VA") {
+    if (r.state === "OH") {
+      title = "Proposal summary";
+      text = "OHFA posts a few-page proposal summary for each application, not the full application. Figures are as submitted by the developer in that summary, not OHFA's underwriting." +
+        (r.status_source ? ` Status from OHFA's ${esc(r.status_source.split(":")[0].replace(/\.(xlsx|pdf)$/, "").replace(/-/g, " "))}.` : r.credit === "4%" && /only/.test(r.program || "") ? " Non-competitive 4% deals have no OHFA award list, so they show as Applied." : "");
+    } else if (r.state === "VA") {
       title = full ? "Full application" : r.data_depth && r.data_depth.startsWith("Scanned") ? "Scanned application" : "Rankings only";
       text = full ? "Figures are as submitted by the applicant in Virginia Housing's Application for Reservation, not underwritten or final. 4% bond applications may have changed before the 42M letter." +
           (/OCR/.test(r.data_depth) ? " Virginia Housing posted this one as a scan; it was read by OCR, so check key figures against the source file." : "")
@@ -98,18 +102,22 @@
       ["Bond amount", money(r.bond_amount), null],
       ["Total development cost", money(r.tdc), null],
       ["TDC per unit", money(r.tdc_per_unit), null],
-      ["Hard costs per unit", money(r.hard_cost_per_unit), null],
+      ["Base hard costs per unit", money(r.base_hard_cost_per_unit), r.state === "OH" ? "hard construction" : "buildings only"],
+      ["Total hard costs per unit", money(r.hard_cost_per_unit), "with site work and contractor fees"],
       ["Operating expenses", money(r.opex_total), r.opex_per_unit ? `${money(r.opex_per_unit)} per unit` : null],
       ["Net operating income", money(r.noi), r.dcr != null ? `${r.dcr.toFixed(2)} DCR` : null],
       ["Developer fee", money(r.developer_fee), r.ddf_detail && r.ddf_detail.amount ? `${money(r.ddf_detail.amount)} deferred` : null],
       // DCA's template quotes the combined federal + state price per $1 of federal credit; show the federal price first.
       // Virginia's quotes the federal price alone (state HOTC credits are priced separately).
-      ...(r.state === "VA"
-        ? (r.equity_price != null ? [["Federal credit price", "$" + r.equity_price.toFixed(2), r.hotc && r.hotc.price ? `per $1 of credit; HOTC $${r.hotc.price.toFixed(2)}` : "per $1 of credit"]] : [])
+      ...(r.state === "VA" || r.state === "OH"
+        ? (r.equity_price != null ? [["Federal credit price", "$" + r.equity_price.toFixed(2), r.hotc && r.hotc.price ? `per $1 of credit; HOTC $${r.hotc.price.toFixed(2)}`
+            : r.equity_price_derived ? "per $1 of credit, from the summary's equity and credits" : "per $1 of credit"]] : [])
         : r.equity_price_federal != null
         ? [["Federal credit price", "$" + r.equity_price_federal.toFixed(2), r.equity_price != null && r.equity_price > r.equity_price_federal ? `plus state credit $${(r.equity_price - r.equity_price_federal).toFixed(2)}, $${r.equity_price.toFixed(2)} combined` : "per $1 of credit"]]
         : r.equity_price != null ? [["Equity price, combined", "$" + r.equity_price.toFixed(2), "federal and state credits per $1 of federal credit"]] : []),
       ["State credits (HOTC)", r.hotc && r.hotc.credits ? money(r.hotc.credits) : null, r.hotc_status ? `annual, ${r.hotc_status.toLowerCase()}` : "annual"],
+      ["Ohio LIHTC requested", r.ohio_credits_10yr ? money(r.ohio_credits_10yr) : null, "10-year total"],
+      ["Units with rental subsidy", r.state === "OH" && r.rental_subsidy_units ? int(r.rental_subsidy_units) : null, "as reported"],
       r.avg_income_pct != null ? ["Average income", r.avg_income_pct + "% AMI", r.set_aside_election]
         : ["Income averaging", r.avg_income ? "Yes" : null, "average income test elected"],
     ].filter((x) => x[1] != null);
@@ -234,7 +242,22 @@
     rows += line("Ancillary income", r.ancillary_income);
     if (pf.vacancy != null) rows += line("Vacancy allowance", pf.vacancy);
     if (pf.egi != null) rows += line("Effective gross income", pf.egi, "total");
-    if (ox) {
+    if (pf.vacancy == null && pf.egi != null && r.gross_rent_annual && r.state === "OH") {
+      // Ohio summaries give gross rent and EGI; the difference is the vacancy allowance (and any other income)
+      rows = rows.replace(/<tr class="total"><td>Effective gross income[\s\S]*$/, "");
+      rows += line("Vacancy allowance", pf.egi - r.gross_rent_annual) + line("Effective gross income", pf.egi, "total");
+    }
+    if (ox && r.state === "OH") {
+      // Ohio's consolidated operating budget: one line per category, as the summary gives them
+      for (const [k, label] of [["admin", "Administrative"], ["management_fee", "Property management fee"], ["utilities", "Owner-paid utilities"],
+        ["maintenance", "Maintenance"], ["assisted_living", "Assisted living services"], ["real_estate_taxes", "Real estate taxes"],
+        ["insurance", "Property and liability insurance"], ["taxes_insurance", "Taxes and insurance"], ["other_taxes_insurance", "Other insurance and taxes"],
+        ["replacement_reserve", "Replacement reserve contributions"], ["reserves_other", "Reserves and other expenses"]]) {
+        if (ox[k]) rows += line(label, ox[k]);
+      }
+      if (ox.operating_subsidy) rows += line("Operating subsidy (offset)", -ox.operating_subsidy);
+      rows += line("Total operating expenses", ox.total_annual, "total");
+    } else if (ox) {
       for (const [name, subKey, keys, labels] of va ? OPEX_GROUPS_VA : OPEX_GROUPS) {
         const sub = ox[subKey];
         const items = keys.filter((k) => ox[k] != null && (!va || ox[k] !== 0));
@@ -268,6 +291,10 @@
     ["sub_local_fees", "Local government fees"], ["sub_permanent_financing", "Permanent financing fees"],
     ["sub_dca_fees", "DCA fees"], ["sub_equity_costs", "Equity costs"], ["sub_developer_fee", "Developer fee"],
     ["sub_reserves", "Start-up and reserves"], ["sub_other", "Other costs"],
+    // Ohio's proposal summary groups (acquisition and developer fee share Virginia's keys)
+    ["predevelopment", "Pre-development"], ["site_development", "Site development"], ["hard_construction", "Hard construction"],
+    ["financing", "Financing and interim costs"], ["professional_fees", "Professional fees"], ["agency_fees", "OHFA and other fees"],
+    ["reserves", "Capitalized reserves"],
     // Virginia's Development Summary groups
     ["acquisition", "Acquisition"], ["improvements", "Construction (improvements)"],
     ["gc_overhead_profit", "Contractor general requirements, overhead and profit"], ["other_contract", "Other contract costs"],
@@ -287,9 +314,28 @@
       if (k === "sub_developer_fee") detail = [u.developer_profit != null ? `profit ${money(u.developer_profit)}` : null, u.developer_overhead != null ? `overhead ${money(u.developer_overhead)}` : null, u.consultant_fee ? `consultant ${money(u.consultant_fee)}` : null].filter(Boolean).join(", ");
       if (k === "sub_reserves") detail = [u.operating_deficit_reserve ? `operating deficit ${money(u.operating_deficit_reserve)}` : null, u.rent_up_reserve ? `rent-up ${money(u.rent_up_reserve)}` : null, u.replacement_reserve ? `replacement ${money(u.replacement_reserve)}` : null, u.ffe ? `FF&E ${money(u.ffe)}` : null].filter(Boolean).join(", ");
       if (k === "sub_other" && u.relocation) detail = `relocation ${money(u.relocation)}`;
+      // Virginia's hard cost sheet: what the construction line is made of, and the contractor's fees as a share of
+      // the structures and site work they are charged on (the 6/2/6: general requirements, overhead, profit)
+      const h = r.hard_detail || {};
+      if (k === "improvements" && r.hard_detail) {
+        const site = h.total_land_improvements != null ? h.total_land_improvements - (h.contingency || 0) : null;
+        detail = [h.structures_new ? `new structures ${money(h.structures_new)}` : null, h.structures_rehab ? `rehab structures ${money(h.structures_rehab)}` : null,
+          h.structures_nonres ? `non-residential ${money(h.structures_nonres)}` : null, h.commercial ? `commercial ${money(h.commercial)}` : null,
+          h.parking ? `parking ${money(h.parking)}` : null, site ? `site work ${money(site)}` : null, h.contingency ? `contingency ${money(h.contingency)}` : null].filter(Boolean).join(", ");
+      }
+      if (k === "gc_overhead_profit" && r.hard_detail) {
+        const base = h.total_structure_land, share = (v) => (base && v ? ` (${(100 * v / base).toFixed(1)}%)` : "");
+        detail = [h.general_requirements ? `general requirements ${money(h.general_requirements)}${share(h.general_requirements)}` : null,
+          h.builder_overhead ? `overhead ${money(h.builder_overhead)}${share(h.builder_overhead)}` : null,
+          h.builder_profit ? `profit ${money(h.builder_profit)}${share(h.builder_profit)}` : null].filter(Boolean).join(", ");
+      }
       return `<tr><td>${label}${detail ? `<div class="muted small">${esc(detail)}</div>` : ""}</td><td class="n">${money(u[k])}</td><td class="n muted">${tdc ? (100 * u[k] / tdc).toFixed(1) + "%" : ""}</td><td class="n muted">${units ? money(u[k] / units) : ""}</td></tr>`;
     }).join("");
-    const hard = u.total_hard_costs != null ? `<p>Total construction hard costs ${money(u.total_hard_costs)}${units ? `, ${money(u.total_hard_costs / units)} per unit` : ""}${u.tdc_per_sf ? `; TDC ${money(u.tdc_per_sf)} per square foot` : ""}.</p>` : "";
+    const per = (v) => (units ? `, ${money(v / units)} per unit` : "");
+    const baseNote = r.state === "OH" ? "hard construction, before site development; Ohio's summary includes contractor fees in it"
+      : "the buildings, before site work, contingency and the contractor's general requirements, overhead and profit";
+    const hard = (r.base_hard_costs ? `<p><b>Base hard costs ${money(r.base_hard_costs)}</b>${per(r.base_hard_costs)}: ${baseNote}.</p>` : "") +
+      (u.total_hard_costs != null ? `<p>Total construction hard costs ${money(u.total_hard_costs)}${per(u.total_hard_costs)}${u.tdc_per_sf ? `; TDC ${money(u.tdc_per_sf)} per square foot` : ""}.</p>` : "");
     return `<section class="sec"><h2>Development budget<small>uses of funds, as submitted</small></h2>
       <table class="t"><thead><tr><th>Use</th><th class="n">Amount</th><th class="n">Share</th><th class="n">Per unit</th></tr></thead>
       <tbody>${rows}<tr class="total"><td>Total development cost</td><td class="n">${money(tdc)}</td><td class="n">100%</td><td class="n">${units && tdc ? money(tdc / units) : ""}</td></tr></tbody></table>${hard}</section>`;
@@ -349,7 +395,7 @@
     if (!key) return "";
     const others = all.filter((x) => x.id !== r.id && Atlas.devKey(Atlas.developerOf(x)) === key).sort((a, b) => b.year - a.year || (a.name || "").localeCompare(b.name || ""));
     const name = Atlas.developerOf(r);
-    if (!others.length) return `<section class="sec"><h2>Other applications by ${esc(name)}</h2><p class="muted">None in the atlas (Georgia since 2022, Virginia since 2023).</p></section>`;
+    if (!others.length) return `<section class="sec"><h2>Other applications by ${esc(name)}</h2><p class="muted">None in the atlas (Georgia and Ohio since 2022, Virginia since 2023).</p></section>`;
     const rows = others.map((x) => `<tr><td><a href="property.html?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td>${esc([x.city, Atlas.placeName(x), x.state].filter(Boolean).join(", "))}</td><td class="n">${x.year} ${x.credit}</td><td><span class="status-pill ${x.status === "Awarded" ? "awarded" : x.status === "Not awarded" || x.status === "Withdrawn" ? "not" : "pending"}">${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}</span></td><td class="n">${int(x.total_units) || ""}</td></tr>`).join("");
     const states = [...new Set(others.map((x) => STATE(x).name))].join(" and ");
     return `<section class="sec"><h2>Other applications by ${esc(name)}<small>${others.length} in ${esc(states)}</small></h2>
@@ -364,6 +410,10 @@
       ["Credit election", r.set_aside_election],
       [r.state === "VA" ? "Credit pool" : "Geographic pool", r.pool],
       ["Bond deal type", r.te_type],
+      ["OHFA program", r.state === "OH" ? r.program : null],
+      ["Geography", r.geography],
+      ["Opportunity index", r.opportunity_index],
+      ["HUD participating jurisdiction", r.participating_jurisdiction === true ? "Yes" : r.participating_jurisdiction === false ? "No" : null],
       ["Final rankings pools", r.ranking_pools && r.ranking_pools.length > 1 ? r.ranking_pools.filter(Boolean).join(", then ") : null],
       ["Activity for scoring", r.activity_scoring],
       ["Construction", r.construction],
@@ -415,6 +465,17 @@
   function lookup(r) {
     const addr = [r.street, r.city, r.state, r.zip].filter(Boolean).join(", ");
     const copy = `<br><span class="muted">Paste the address: <span class="addr-copy" title="Click to copy">${esc(addr)}</span></span>`;
+    if (r.state === "OH") {
+      // Ohio: each county auditor keeps the property records
+      const county = Atlas.placeName(r);
+      const g = county ? `https://www.google.com/search?q=${encodeURIComponent(county + " Ohio auditor property search")}` : null;
+      const who = r.owner_entity || r.gp_parent;
+      return `<section class="sec lookup"><h2>Look up ownership<small>county auditor and Secretary of State</small></h2>
+        <ul class="links">
+          ${g ? `<li><a href="${esc(g)}" target="_blank" rel="noopener">Find the ${esc(county)} auditor's property search</a>${r.street ? copy : ""}</li>` : ""}
+          <li><a href="https://businesssearch.ohiosos.gov/" target="_blank" rel="noopener">Ohio Secretary of State business search</a>${who ? `<br><span class="muted">for ${esc(who)}</span>` : ""}</li>
+        </ul></section>`;
+    }
     if (r.state === "VA") {
       // Virginia's 133 localities each run their own real estate assessment site; search for the right one.
       const place = Atlas.placeName(r);
@@ -457,6 +518,15 @@
   }
 
   function source(r) {
+    if (r.state === "OH") {
+      return `<section class="sec src"><h2>Source</h2><dl class="kv">
+        ${r.source_url ? `<dt>Proposal summary</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.year)} ${esc(r.program)} summary (PDF)</a>, OHFA</dd>` : ""}
+        <dt>Pool</dt><dd>${esc(r.pool || r.pool_page || "")}</dd>
+        <dt>Status</dt><dd>${r.status_source ? esc(r.status_source) : r.credit === "4%" && /only/.test(r.program || "") ? "Non-competitive 4%: OHFA posts no award list" : "No results file for this round yet"}</dd>
+        <dt>Coordinates</dt><dd>${esc(r.coord_source || "none")}</dd>
+        <dt>Record depth</dt><dd>${esc(r.data_depth)}</dd>
+      </dl></section>`;
+    }
     if (r.state === "VA") {
       return `<section class="sec src"><h2>Source</h2><dl class="kv">
         ${r.source_url ? `<dt>Application</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">Application for Reservation (PDF)</a>, Virginia Housing</dd>` : ""}
