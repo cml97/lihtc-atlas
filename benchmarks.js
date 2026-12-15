@@ -5,42 +5,15 @@
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-  // ---- per-deal measures --------------------------------------------------------------------------------------
-  const n = (v) => (typeof v === "number" && isFinite(v) ? v : v != null && v !== "" && isFinite(+v) ? +v : null);
-  const per = (a, b) => (n(a) != null && n(b) ? n(a) / n(b) : null);
-  const permDebt = (r) => (r.perm_sources || []).filter((s) => /^perm/.test(s.type || "")).reduce((a, s) => a + (n(s.amount) || 0), 0) || null;
-  const fedEquity = (r) => (r.perm_sources || []).filter((s) => s.type === "fed_equity").reduce((a, s) => a + (n(s.amount) || 0), 0) || null;
-  const units = (r) => n(r.total_units);
-  const fmt = {
-    money: (v) => "$" + Math.round(v).toLocaleString(),
-    price: (v) => "$" + v.toFixed(3).replace(/0$/, ""),
-    pct: (v) => (v * 100).toFixed(1) + "%",
-    ratio: (v) => v.toFixed(2),
-    int: (v) => Math.round(v).toLocaleString(),
-  };
-  // [key, label, getter, format, plausible range (values outside are typos or extraction misses and are left out), note]
-  const METRICS = [
-    ["tdc_unit", "Total development cost per unit", (r) => per(r.tdc, units(r)), "money", [20000, 1500000]],
-    ["base_hard_unit", "Base hard costs per unit", (r) => n(r.base_hard_cost_per_unit), "money", [1000, 900000],
-      "the buildings only: new or rehab structures, before site work, contingency and contractor fees (Ohio: hard construction, contractor fees included)"],
-    ["hard_unit", "Total hard costs per unit", (r) => n(r.hard_cost_per_unit), "money", [2000, 1000000], "construction contract: structures, site work, contractor fees"],
-    ["acq_unit", "Acquisition per unit", (r) => per((r.uses || {}).sub_acquisition ?? (r.uses || {}).acquisition, units(r)), "money", [1, 800000], "land and buildings"],
-    ["devfee_pct", "Developer fee, share of TDC", (r) => per(r.developer_fee, r.tdc), "pct", [0.01, 0.3]],
-    ["ddf_pct", "Deferred developer fee, share of fee", (r) => (r.ddf_detail && n(r.ddf_detail.amount) && n(r.developer_fee) ? n(r.ddf_detail.amount) / n(r.developer_fee) : null), "pct", [0.001, 1.2]],
-    ["credits_unit", "Annual credits requested per unit", (r) => per(r.credits_requested, units(r)), "money", [500, 60000]],
-    ["price", "Federal credit price", (r) => (r.state === "VA" ? n(r.equity_price) : n(r.equity_price_federal) ?? n(r.equity_price)), "price", [0.5, 1.2], "equity per $1 of federal credit"],
-    ["equity_share", "Federal credit equity, share of TDC", (r) => per(fedEquity(r), r.tdc), "pct", [0.05, 0.95]],
-    ["debt_share", "Permanent debt, share of TDC", (r) => per(permDebt(r), r.tdc), "pct", [0.001, 0.95]],
-    ["rent_unit", "Gross rent per unit per month", (r) => per(r.gross_rent_annual, units(r) ? units(r) * 12 : null), "money", [150, 6000]],
-    ["opex_unit", "Operating expenses per unit per year", (r) => per(r.opex_total, units(r)), "money", [2000, 30000], "including replacement reserves"],
-    ["noi_unit", "Net operating income per unit per year", (r) => per(r.noi, units(r)), "money", [-5000, 40000]],
-    ["dcr", "Debt coverage, year 1", (r) => n(r.dcr), "ratio", [0.5, 5]],
-    ["units", "Units per deal", (r) => units(r), "int", [1, 2000]],
-  ];
+  // ---- per-deal measures: shared with comps, the compare page and downloads (measures.js) --------------------
+  const fmt = Measures.fmt;
+  // [key, label, getter, format, plausible range, note, states where defined differently]
+  const METRICS = Measures.list.map((m) => [m.key, m.label, m.get, m.fmt, m.range, m.note, m.differs]);
 
   // ---- state -------------------------------------------------------------------------------------------------
   const S = { state: "", credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(), compare: "" };
   const OPEN = new Set();  // measures whose deals are shown
+  let LAST_ROWS = [];      // the slice on screen, for downloads
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
     S.state = p.get("state") || "";
@@ -64,7 +37,7 @@
   }
 
   let DATA = [];
-  const full = (r) => r.data_depth && r.data_depth.startsWith("Full");
+  const full = Measures.full;  // full applications and Ohio's proposal summaries (both carry the cost figures)
   const statusOf = (r) => (r.status === "Pending / unknown" ? "Pending" : r.status);
   const DIM = {
     state: (r) => r.state, credit: (r) => r.credit, status: statusOf, year: (r) => r.year,
@@ -148,6 +121,13 @@
     const a = Math.max(0, x(s.p25)), b = Math.min(100, x(s.p75)), m = x(s.median);
     return `<span class="strip" aria-hidden="true"><i class="strip-iqr" style="left:${a.toFixed(1)}%;width:${Math.max(1.5, b - a).toFixed(1)}%"></i><i class="strip-med" style="left:${m.toFixed(1)}%"></i></span>`;
   }
+  // A measure's note, plus a flag when the slice mixes states and one of them defines the measure differently
+  function noteHtml(m, rows) {
+    const states = new Set(rows.map((r) => r.state));
+    const diff = m[6] ? Object.entries(m[6]).filter(([st]) => states.has(st) && states.size > 1) : [];
+    return (m[5] ? `<small>${esc(m[5])}</small>` : "") +
+      diff.map(([, why]) => `<small class="flag-diff">Not like-for-like across states: ${esc(why)}. Pick one state to compare cleanly.</small>`).join("");
+  }
   // The deals behind one measure, highest first, each linking to its property page
   function detail(m, rows, cols, groupLabel) {
     const [, , get, fk, range] = m, f = fmt[fk];
@@ -160,7 +140,7 @@
         <td class="n">${r.year} ${esc(r.credit)}</td><td>${esc(statusOf(r))}</td><td>${esc(r.construction_norm === "Rehab / preservation" ? "Rehab" : r.construction_norm || "")}</td>
         ${groupLabel ? `<td>${esc(groupLabel(r))}</td>` : ""}<td class="n">${f(v)}${out ? ' <small title="Outside the plausible range; left out of the figures above">left out</small>' : ""}</td></tr>`;
     }).join("");
-    return `<tr class="mdetail"><td colspan="${cols}"><div class="mdetail-box"><table class="t mdetail-t">
+    return `<tr class="mdetail"><td colspan="${cols}"><div class="mdetail-actions"><button type="button" class="btn btn-link" data-dl="${m[0]}">Download these ${items.length} deals (Excel)</button></div><div class="mdetail-box"><table class="t mdetail-t">
       <thead><tr><th>Property</th><th>Place</th><th class="n">Round</th><th>Status</th><th>Construction</th>${groupLabel ? "<th>Group</th>" : ""}<th class="n">${esc(m[1])}</th></tr></thead>
       <tbody>${body}</tbody></table></div></td></tr>`;
   }
@@ -171,7 +151,9 @@
     $("#count").textContent = `${rows.length.toLocaleString()} applications with full figures`;
     const mapLink = `index.html#${hashOf(true)}`;
     let html = `<div class="bench-head"><div><h1>Benchmarks</h1><p class="bench-sub">${esc(describe())}: <b>${rows.length.toLocaleString()}</b> applications with full figures.
-      <a href="${mapLink}">Show them on the map</a></p></div></div>`;
+      <a href="${mapLink}">Show them on the map</a></p></div>
+      <button type="button" class="btn" data-dl="all">Download (Excel)</button></div>`;
+    LAST_ROWS = rows;
     if (!rows.length) {
       $("#bench").innerHTML = html + `<p class="list-empty">No applications with full figures match these filters.</p>`;
       return;
@@ -180,9 +162,9 @@
       const body = METRICS.map((m) => {
         const s = stats(rows, m), f = fmt[m[3]];
         const open = OPEN.has(m[0]), tr = `<tr class="mrow${open ? " is-open" : ""}" data-m="${m[0]}" tabindex="0" aria-expanded="${open}" title="Click to see the deals">`;
-        if (!s.n) return `${tr}<th scope="row">${esc(m[1])}${m[5] ? `<small>${esc(m[5])}</small>` : ""}</th><td class="n muted" colspan="4">No figures</td></tr>`;
+        if (!s.n) return `${tr}<th scope="row">${esc(m[1])}${noteHtml(m, rows)}</th><td class="n muted" colspan="4">No figures</td></tr>`;
         const tip = `Middle half ${f(s.p25)} to ${f(s.p75)}; full range ${f(s.min)} to ${f(s.max)}`;
-        return `${tr}<th scope="row">${esc(m[1])}${m[5] ? `<small>${esc(m[5])}</small>` : ""}</th>
+        return `${tr}<th scope="row">${esc(m[1])}${noteHtml(m, rows)}</th>
           <td class="n big">${f(s.mean)}</td><td class="n">${f(s.median)}</td>
           <td class="range" title="${esc(tip)}"><span class="range-txt">${f(s.p25)} to ${f(s.p75)}</span>${strip(s, s.min, s.max)}</td>
           <td class="n muted">${s.n}${s.dropped ? `<small title="Left out as implausible (likely a typo or an extraction miss)">${s.dropped} left out</small>` : ""}</td></tr>` + (open ? detail(m, rows, 5) : "");
@@ -206,7 +188,7 @@
             : `<td class="n muted">No figures</td>`;
         }).join("");
         const open = OPEN.has(m[0]);
-        return `<tr class="mrow${open ? " is-open" : ""}" data-m="${m[0]}" tabindex="0" aria-expanded="${open}" title="Click to see the deals"><th scope="row">${esc(m[1])}${m[5] ? `<small>${esc(m[5])}</small>` : ""}</th>${cells}</tr>` +
+        return `<tr class="mrow${open ? " is-open" : ""}" data-m="${m[0]}" tabindex="0" aria-expanded="${open}" title="Click to see the deals"><th scope="row">${esc(m[1])}${noteHtml(m, rows)}</th>${cells}</tr>` +
           (open ? detail(m, rows, groups.length + 1, (r) => glabel(get(r))) : "");
       }).join("");
       html += `<div class="bench-scroll"><table class="t bench-t bench-cmp"><thead><tr><th>Measure <small>average, with median and number of deals</small></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
@@ -224,7 +206,19 @@
   $("#b-compare").addEventListener("change", (e) => { S.compare = e.target.value; render(); });
   // click (or Enter on) a measure to list its deals; click again to close
   const toggle = (tr) => { const k = tr.dataset.m; OPEN.has(k) ? OPEN.delete(k) : OPEN.add(k); render(); const again = document.querySelector(`tr.mrow[data-m="${k}"]`); if (again) again.focus({ preventScroll: true }); };
-  $("#bench").addEventListener("click", (e) => { if (e.target.closest("a")) return; const tr = e.target.closest("tr.mrow"); if (tr) toggle(tr); });
+  $("#bench").addEventListener("click", (e) => {
+    if (e.target.closest("a")) return;
+    const dl = e.target.closest("[data-dl]");
+    if (dl) {  // the whole slice, or one measure's deals (highest first), as a spreadsheet
+      const name = "benchmarks-" + (describe() || "all").toLowerCase();
+      if (dl.dataset.dl === "all") return Measures.download(name, LAST_ROWS);
+      const m = Measures.byKey[dl.dataset.dl];
+      const rows = LAST_ROWS.filter((r) => m.get(r) != null).sort((a, b) => m.get(b) - m.get(a));
+      return Measures.download(name + "-" + m.key, rows);
+    }
+    const tr = e.target.closest("tr.mrow");
+    if (tr) toggle(tr);
+  });
   $("#bench").addEventListener("keydown", (e) => { const tr = e.target.closest("tr.mrow"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(tr); } });
   $("#b-clear").addEventListener("click", () => {
     S.state = ""; S.credit = "all"; S.compare = "";

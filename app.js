@@ -548,6 +548,10 @@
       apply();
     });
     $("#sort").addEventListener("change", (e) => { S.sort = e.target.value; renderList(); writeHash(); });
+    $("#dl").addEventListener("click", () => {
+      // every application matching the filters (not only those in the map view), in the list's sort order
+      Measures.download(`lihtc-applications-${new Date().toISOString().slice(0, 10)}`, sortRows(filtered.slice()));
+    });
     $("#btn-filters").addEventListener("click", (e) => {
       const open = $("#filters").classList.toggle("is-open");
       e.currentTarget.setAttribute("aria-expanded", open);

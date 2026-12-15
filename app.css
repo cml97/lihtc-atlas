@@ -367,6 +367,26 @@ table.mdetail-t small { display: inline; }
   .strip { display: none; }
 }
 
+/* Comps, compare, downloads */
+.flag-diff { color: var(--signal-ink) !important; }
+.mdetail-actions { padding: 8px 12px 0; text-align: right; }
+.bench-head .btn { margin-bottom: 4px; }
+.results-head #dl { margin-left: auto; margin-right: 12px; font-size: 13px; }
+.comp-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.comp-actions { display: flex; align-items: center; gap: 12px; }
+.comp-actions .btn { display: inline-flex; align-items: center; text-decoration: none; }
+.comp-scroll { overflow-x: auto; }
+table.comp-t { font-size: 13px; }
+table.comp-t th small { display: block; font-weight: 400; color: var(--ink-3); }
+table.comp-t tr.comp-self td { background: var(--accent-soft); }
+table.comp-t td:first-child { width: 22px; }
+.cmp-add { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+.cmp-add input { height: 32px; width: 360px; max-width: 100%; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 4px; }
+table.cmp-t th.cmp-deal { vertical-align: bottom; min-width: 200px; text-align: left; }
+table.cmp-t th.cmp-deal .cmp-rm { display: block; font-size: 12px; font-weight: 400; margin-top: 2px; }
+table.cmp-t tr.cmp-sec th { background: var(--panel); color: var(--accent-ink); font-size: 13px; text-align: left; padding-top: 10px; }
+table.cmp-t th[scope="row"] { font-weight: 500; text-align: left; color: var(--ink-2); white-space: nowrap; }
+
 /* Property page: the way back sits where the eye starts, above the property name */
 .page-nav { padding-top: 18px; padding-bottom: 0; width: 100%; box-sizing: border-box; }
 .page-nav + .page { padding-top: 12px; }

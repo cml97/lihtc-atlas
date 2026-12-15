@@ -357,6 +357,57 @@
     return `<section class="sec"><h2>Developer fee<small>as submitted</small></h2><dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
   }
 
+  // ---- comparable deals ----
+  const COMP_COLS = ["tdc_unit", "base_hard_unit", "hard_unit", "opex_unit", "price", "devfee_pct"];
+  let COMP_ALL = [], COMP_SAME = true;
+  function compsSection(r, all) {
+    COMP_ALL = all;
+    return `<section class="sec" id="comps">${compsBody(r)}</section>`;
+  }
+  function compsBody(r) {
+    const M = Measures;
+    const found = M.comps(r, COMP_ALL, { sameState: COMP_SAME, limit: 12 });
+    const cell = (m, x) => { const v = M.value(m, x); return `<td class="n">${v == null ? '<span class="muted">·</span>' : M.fmt[m.fmt](v)}</td>`; };
+    const cols = COMP_COLS.map((k) => M.byKey[k]);
+    const head = `<tr><th></th><th>Property</th><th class="n">Round</th><th>Status</th><th class="n">Units</th>${cols.map((m) => `<th class="n">${esc(m.label.replace(/ per unit( per year)?$/, "").replace(", share of TDC", " / TDC"))}${/per unit/.test(m.label) ? "<small>per unit</small>" : ""}</th>`).join("")}</tr>`;
+    const row = (x, self, km) => `<tr${self ? ' class="comp-self"' : ""}><td>${self ? "" : `<input type="checkbox" class="comp-pick" value="${esc(x.id)}" aria-label="Compare ${esc(x.name)}">`}</td>
+      <td>${self ? `<b>${esc(x.name)}</b> <span class="muted">this deal</span>` : `<a href="property.html?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a>`}<div class="muted small">${esc([x.city, x.state].filter(Boolean).join(", "))}${km != null ? `, ${Math.round(km)} km away` : ""}</div></td>
+      <td class="n">${x.year} ${esc(x.credit)}</td><td>${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}</td><td class="n">${int(x.total_units) || ""}</td>${cols.map((m) => cell(m, x)).join("")}</tr>`;
+    const median = (m) => { const v = found.map((c) => M.value(m, c.r)).filter((v) => v != null).sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+    const medRow = found.length ? `<tr class="total"><td></td><td>Median of these ${found.length}</td><td></td><td></td><td></td>${cols.map((m) => { const v = median(m); return `<td class="n">${v == null ? "" : M.fmt[m.fmt](v)}</td>`; }).join("")}</tr>` : "";
+    const why = [r.credit, r.construction_norm === "Rehab / preservation" ? "rehab" : (r.construction_norm || "").toLowerCase(), (r.tenancy_norm || "").replace(/ \(inferred\)/, "").toLowerCase()].filter(Boolean).join(", ");
+    return `<h2>Comparable deals<small>${esc(why)}, similar size, within three years</small></h2>
+      <div class="comp-bar"><div class="segmented" role="group" aria-label="Where to look">
+        <button type="button" data-same="1" class="${COMP_SAME ? "is-on" : ""}">${esc(STATE(r).name)}</button><button type="button" data-same="0" class="${COMP_SAME ? "" : "is-on"}">All states</button></div>
+        <span class="comp-actions"><a id="comp-go" class="btn" href="compare.html?ids=${encodeURIComponent(r.id)}">Compare selected</a>
+        <button type="button" class="btn btn-link" id="comp-dl">Download (Excel)</button></span></div>
+      ${found.length ? `<div class="comp-scroll"><table class="t comp-t"><thead>${head}</thead><tbody>${row(r, true)}${found.map((c) => row(c.r, false, c.km)).join("")}${medRow}</tbody></table></div>
+        <p class="muted small">Closest first: years apart, size, distance, then awarded deals ahead of others. Figures as submitted; values outside a plausible range are left blank.</p>`
+        : `<p class="muted">No comparable deals ${COMP_SAME ? `in ${esc(STATE(r).name)}` : "in the atlas"} with full figures. ${COMP_SAME ? "Try all states." : ""}</p>`}`;
+  }
+  function wireComps(r) {
+    const box = document.getElementById("comps");
+    if (!box) return;
+    const go = () => {
+      const ids = [r.id].concat([...box.querySelectorAll(".comp-pick:checked")].map((c) => c.value)).slice(0, 4);
+      box.querySelector("#comp-go").href = "compare.html?ids=" + ids.map(encodeURIComponent).join(",");
+    };
+    box.addEventListener("change", (e) => {
+      if (!e.target.classList.contains("comp-pick")) return;
+      const picked = box.querySelectorAll(".comp-pick:checked");
+      if (picked.length > 3) e.target.checked = false;  // this deal plus three
+      go();
+    });
+    box.addEventListener("click", (e) => {
+      const s = e.target.closest("[data-same]");
+      if (s) { COMP_SAME = s.dataset.same === "1"; box.innerHTML = compsBody(r); return; }
+      if (e.target.closest("#comp-dl")) {
+        const found = Measures.comps(r, COMP_ALL, { sameState: COMP_SAME, limit: 12 }).map((c) => c.r);
+        Measures.download(`comps-${r.name}`, [r].concat(found));
+      }
+    });
+  }
+
   function kv(pairs) {
     const items = pairs.filter((p) => p[1] != null && p[1] !== "" && !(Array.isArray(p[1]) && !p[1].length));
     if (!items.length) return "";
@@ -556,11 +607,12 @@
       document.title = `${r.name} | LIHTC Application Atlas`;
       $("#prop").innerHTML = header(r) +
         `<div class="prop-grid"><div class="prop-main">` +
-        figures(r) + unitMix(r) + unitRents(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + developerDeals(r, all) +
+        figures(r) + (Measures.full(r) ? compsSection(r, all) : "") + unitMix(r) + unitRents(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
         rounds(r, all) +
         `</div><aside class="prop-side">` + depthNote(r) + parties(r) + section8(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;
       minimap(r);
+      wireComps(r);
       const ac = document.querySelector(".addr-copy");
       if (ac) ac.addEventListener("click", () => { navigator.clipboard && navigator.clipboard.writeText(ac.textContent).then(() => { ac.classList.add("copied"); setTimeout(() => ac.classList.remove("copied"), 1200); }); });
     })
