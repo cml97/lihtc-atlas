@@ -77,6 +77,10 @@
       ["Bond amount", money(r.bond_amount), null],
       ["Total development cost", money(r.tdc), null],
       ["TDC per unit", money(r.tdc_per_unit), null],
+      ["Hard costs per unit", money(r.hard_cost_per_unit), null],
+      ["Operating expenses", money(r.opex_total), r.opex_per_unit ? `${money(r.opex_per_unit)} per unit` : null],
+      ["Net operating income", money(r.noi), r.dcr != null ? `${r.dcr.toFixed(2)} DCR` : null],
+      ["Developer fee", money(r.developer_fee), r.ddf_detail && r.ddf_detail.amount ? `${money(r.ddf_detail.amount)} deferred` : null],
       // DCA's template quotes the combined federal + state price per $1 of federal credit; show the federal price first.
       ...(r.equity_price_federal != null
         ? [["Federal credit price", "$" + r.equity_price_federal.toFixed(2), r.equity_price != null && r.equity_price > r.equity_price_federal ? `plus state credit $${(r.equity_price - r.equity_price_federal).toFixed(2)}, $${r.equity_price.toFixed(2)} combined` : "per $1 of credit"]]
@@ -147,6 +151,100 @@
       ${flagged ? `<p class="check-note">The lines above add to ${money(total)} but the application's own total permanent financing is ${money(r.sources_total_template)}; a line was missed in extraction. Check the source file.</p>` : unbalanced ? `<p class="check-note">As submitted, permanent sources differ from total development cost by ${money(Math.abs(gap))} (the application's own surplus/shortage line).</p>` : ""}
       ${(r.gov_sources || []).length ? `<p>Government sources checked on the application: ${r.gov_sources.map(esc).join("; ")}.</p>` : ""}
     </section>`;
+  }
+
+  // ---- budgets, as submitted ----
+  const OPEX_GROUPS = [
+    ["Payroll", "sub_staff", ["mgmt_salaries", "maint_salaries", "support_salaries"], { mgmt_salaries: "Management salaries", maint_salaries: "Maintenance salaries", support_salaries: "Support services" }],
+    ["Office", "sub_office", ["office_supplies", "telephone", "travel", "leased_equipment", "activities"], { office_supplies: "Supplies and postage", telephone: "Telephone", travel: "Travel", leased_equipment: "Leased equipment", activities: "Activities and overhead" }],
+    ["Maintenance", "sub_maintenance", ["contracted_repairs", "general_repairs", "grounds", "extermination", "maint_supplies", "elevator", "redecorating"], { contracted_repairs: "Contracted repairs", general_repairs: "General repairs", grounds: "Grounds", extermination: "Extermination", maint_supplies: "Supplies", elevator: "Elevator", redecorating: "Redecorating" }],
+    ["Security", "sub_security", ["security_guard", "alarm"], { security_guard: "Contracted guard", alarm: "Alarm system" }],
+    ["Administrative", "sub_admin", ["legal", "accounting", "advertising", "misc_admin"], { legal: "Legal", accounting: "Accounting", advertising: "Advertising", misc_admin: "Other renting and admin" }],
+    ["Utilities", "sub_utilities", ["electricity", "gas", "water_sewer", "trash", "internet"], { electricity: "Electricity", gas: "Gas", water_sewer: "Water and sewer", trash: "Trash", internet: "Internet" }],
+    ["Taxes and insurance", "sub_taxes_insurance", ["real_estate_taxes", "insurance", "payroll_taxes_benefits"], { real_estate_taxes: "Real estate taxes", insurance: "Insurance", payroll_taxes_benefits: "Payroll taxes and benefits" }],
+  ];
+  function operating(r) {
+    const ox = r.opex, pf = r.proforma || {};
+    if (!ox && !pf.noi && !r.gross_rent_annual) return "";
+    const u = r.total_units || null;
+    const per = (v) => (u && v != null ? `<td class="n muted">${money(v / u)}</td>` : "<td></td>");
+    const line = (label, v, cls = "") => (v == null ? "" : `<tr class="${cls}"><td>${label}</td><td class="n">${money(v)}</td>${per(v)}</tr>`);
+    let rows = "";
+    rows += line("Gross rent, all units", r.gross_rent_annual);
+    rows += line("Ancillary income", r.ancillary_income);
+    if (pf.vacancy != null) rows += line("Vacancy allowance", pf.vacancy);
+    if (pf.egi != null) rows += line("Effective gross income", pf.egi, "total");
+    if (ox) {
+      for (const [name, subKey, keys, labels] of OPEX_GROUPS) {
+        const sub = ox[subKey];
+        const items = keys.filter((k) => ox[k] != null);
+        if (sub == null && !items.length) continue;
+        const detail = items.map((k) => `${labels[k]} ${money(ox[k])}`).join(", ");
+        rows += `<tr><td>${name}${detail ? `<div class="muted small">${esc(detail)}</div>` : ""}</td><td class="n">${money(sub != null ? sub : items.reduce((a, k) => a + ox[k], 0))}</td>${per(sub != null ? sub : items.reduce((a, k) => a + ox[k], 0))}</tr>`;
+      }
+      rows += line("Management fee", ox.management_fee);
+      rows += line("Total operating expenses", ox.total_operating, "total");
+      rows += line("Replacement reserve", ox.replacement_reserve);
+      rows += line("Total annual expenses", ox.total_annual, "total");
+    }
+    if (pf.noi != null) rows += line("Net operating income", pf.noi, "total");
+    const ds = ["debt_service_a", "debt_service_b", "debt_service_c"].reduce((a, k) => a + (pf[k] || 0), 0);
+    if (ds) rows += line("Debt service", ds);
+    if (pf.asset_mgmt) rows += line("Asset management fee", pf.asset_mgmt);
+    if (pf.noi != null && pf.cash_flow != null) {
+      const ddfPay = pf.noi + ds + (pf.asset_mgmt || 0) - pf.cash_flow;
+      if (Math.abs(ddfPay) > 1) rows += line("Deferred fee payment", -ddfPay);
+      rows += line("Cash flow", pf.cash_flow, "total");
+    }
+    const dcr = pf.dcr != null ? `<p>Debt coverage ${pf.dcr.toFixed(2)} in year 1${pf.dcr_y10 != null ? `, ${pf.dcr_y10.toFixed(2)} in year 10` : ""}.${pf.noi_y10 != null ? ` NOI ${money(pf.noi_y10)} in year 10.` : ""}</p>` : "";
+    return `<section class="sec"><h2>Operating budget<small>year 1, as submitted</small></h2>
+      <table class="t"><thead><tr><th>Line</th><th class="n">Annual</th><th class="n">Per unit</th></tr></thead><tbody>${rows}</tbody></table>${dcr}</section>`;
+  }
+  const USES_LABELS = [
+    ["sub_predevelopment", "Pre-development"], ["sub_acquisition", "Acquisition"], ["sub_land_improvements", "Site work"],
+    ["sub_structures", "Structures"], ["sub_contractor_services", "Contractor profit, overhead, general requirements"],
+    ["sub_other_hard_costs", "Other hard costs"], ["contingency", "Construction contingency"],
+    ["sub_construction_financing", "Construction period financing"], ["sub_professional_services", "Professional services"],
+    ["sub_local_fees", "Local government fees"], ["sub_permanent_financing", "Permanent financing fees"],
+    ["sub_dca_fees", "DCA fees"], ["sub_equity_costs", "Equity costs"], ["sub_developer_fee", "Developer fee"],
+    ["sub_reserves", "Start-up and reserves"], ["sub_other", "Other costs"],
+  ];
+  function development(r) {
+    const u = r.uses;
+    if (!u) return "";
+    const tdc = u.tdc || r.tdc;
+    const units = r.total_units || null;
+    const rows = USES_LABELS.filter(([k]) => u[k] != null && u[k] !== 0).map(([k, label]) => {
+      let detail = "";
+      if (k === "sub_acquisition") detail = [u.land != null ? `land ${money(u.land)}` : null, u.existing_structures ? `buildings ${money(u.existing_structures)}` : null].filter(Boolean).join(", ");
+      if (k === "sub_structures") detail = [u.structures_new ? `new ${money(u.structures_new)}` : null, u.structures_rehab ? `rehab ${money(u.structures_rehab)}` : null].filter(Boolean).join(", ");
+      if (k === "sub_contractor_services") detail = [u.builder_profit != null ? `profit ${money(u.builder_profit)}` : null, u.builder_overhead != null ? `overhead ${money(u.builder_overhead)}` : null, u.general_requirements != null ? `general requirements ${money(u.general_requirements)}` : null].filter(Boolean).join(", ");
+      if (k === "sub_construction_financing" && u.construction_interest) detail = `interest ${money(u.construction_interest)}`;
+      if (k === "sub_developer_fee") detail = [u.developer_profit != null ? `profit ${money(u.developer_profit)}` : null, u.developer_overhead != null ? `overhead ${money(u.developer_overhead)}` : null, u.consultant_fee ? `consultant ${money(u.consultant_fee)}` : null].filter(Boolean).join(", ");
+      if (k === "sub_reserves") detail = [u.operating_deficit_reserve ? `operating deficit ${money(u.operating_deficit_reserve)}` : null, u.rent_up_reserve ? `rent-up ${money(u.rent_up_reserve)}` : null, u.replacement_reserve ? `replacement ${money(u.replacement_reserve)}` : null, u.ffe ? `FF&E ${money(u.ffe)}` : null].filter(Boolean).join(", ");
+      if (k === "sub_other" && u.relocation) detail = `relocation ${money(u.relocation)}`;
+      return `<tr><td>${label}${detail ? `<div class="muted small">${esc(detail)}</div>` : ""}</td><td class="n">${money(u[k])}</td><td class="n muted">${tdc ? (100 * u[k] / tdc).toFixed(1) + "%" : ""}</td><td class="n muted">${units ? money(u[k] / units) : ""}</td></tr>`;
+    }).join("");
+    const hard = u.total_hard_costs != null ? `<p>Total construction hard costs ${money(u.total_hard_costs)}${units ? `, ${money(u.total_hard_costs / units)} per unit` : ""}${u.tdc_per_sf ? `; TDC ${money(u.tdc_per_sf)} per square foot` : ""}.</p>` : "";
+    return `<section class="sec"><h2>Development budget<small>uses of funds, as submitted</small></h2>
+      <table class="t"><thead><tr><th>Use</th><th class="n">Amount</th><th class="n">Share</th><th class="n">Per unit</th></tr></thead>
+      <tbody>${rows}<tr class="total"><td>Total development cost</td><td class="n">${money(tdc)}</td><td class="n">100%</td><td class="n">${units && tdc ? money(tdc / units) : ""}</td></tr></tbody></table>${hard}</section>`;
+  }
+  function deferredFee(r) {
+    const d = r.ddf_detail, u = r.uses || {}, pf = r.proforma || {};
+    if (!d || (!d.amount && !u.sub_developer_fee)) return "";
+    const fee = u.sub_developer_fee;
+    const rows = [
+      ["Total developer fee", fee != null ? money(fee) : null],
+      ["Deferred", d.amount != null ? `${money(d.amount)}${fee ? ` (${(100 * d.amount / fee).toFixed(0)}% of the fee)` : d.pct_of_fee != null ? ` (${(100 * d.pct_of_fee).toFixed(0)}% of the fee)` : ""}` : null],
+      ["Payee", d.payee ? esc(r.ddf_payee || d.payee) : null],
+      ["Terms", d.term_yrs || d.rate != null ? [typeof d.rate === "number" ? pct(d.rate) + " interest" : null, d.term_yrs ? `${d.term_yrs}-year term` : null, d.loan_type && d.loan_type !== "+ / -" ? d.loan_type : null].filter(Boolean).join(", ") : null],
+      ["Paid from cash flow over the term", d.paid_over_term != null ? `${money(d.paid_over_term)}${d.paid_pct != null ? ` (${(100 * d.paid_pct).toFixed(0)}% of the deferred amount)` : ""}` : null],
+      ["Unpaid after the term", d.additional_need ? money(d.additional_need) : null],
+      ["Balance at year 10", pf.ddf_balance_y10 != null ? money(pf.ddf_balance_y10) : null],
+    ].filter((p) => p[1] != null);
+    if (!rows.length) return "";
+    return `<section class="sec"><h2>Developer fee<small>as submitted</small></h2><dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl></section>`;
   }
 
   function kv(pairs) {
@@ -278,7 +376,7 @@
       document.title = `${r.name} | LIHTC Applicant Atlas`;
       $("#prop").innerHTML = header(r) +
         `<div class="prop-grid"><div class="prop-main">` +
-        figures(r) + unitMix(r) + sources(r) + developerDeals(r, all) +
+        figures(r) + unitMix(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
         rounds(r, all) +
         `</div><aside class="prop-side">` + depthNote(r) + parties(r) + section8(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;

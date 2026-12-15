@@ -365,6 +365,7 @@ table.t th { font-weight: 600; color: var(--ink-2); font-size: 12.5px; }
 table.t td.n, table.t th.n { text-align: right; }
 table.t tr.total td { font-weight: 600; border-top: 1px solid var(--line-strong); }
 table.t td.muted { color: var(--ink-3); }
+table.t .small { font-size: 12px; line-height: 1.35; margin-top: 2px; }
 
 .bar { display: flex; height: 22px; border-radius: 3px; overflow: hidden; margin-bottom: 10px; background: var(--panel-2); }
 .bar i { display: block; height: 100%; min-width: 1px; }
