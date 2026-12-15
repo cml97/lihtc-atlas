@@ -1,4 +1,4 @@
-/* Market: who applies and wins (developers), who buys the credits (equity investors) and at what price, and lead
+/* Developers page (analytics.html) and Leads page (leads.html, body data-page="leads"): who applies and wins (developers), who buys the credits (equity investors) and at what price, and lead
    lists built from the applications, PBS8 and HUD's LIHTC database. Figures are as submitted by applicants. */
 (function () {
   const CFG = window.ATLAS_CONFIG, M = Measures;
@@ -48,8 +48,9 @@
     developers: { label: "Developers", render: developers },
     investors: { label: "Equity investors", render: investors },
     pricing: { label: "Credit pricing", render: pricing },
-    leads: { label: "Lead lists", render: leads },
+
   };
+  const LEADS_PAGE = document.body.dataset.page === "leads";
   let DL = null;  // the current tab's download: [filename, rows, cols]
 
   function developers(rows) {
@@ -168,12 +169,12 @@
   // ---- page --------------------------------------------------------------------------------------------------
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
-    S.tab = TABS[p.get("tab")] ? p.get("tab") : "developers";
+    S.tab = LEADS_PAGE ? "leads" : TABS[p.get("tab")] ? p.get("tab") : "developers";
     S.state = p.get("state") || ""; S.credit = p.get("credit") || "all"; S.years = p.get("years") || ""; S.lead = p.get("lead") || "";
   }
   function writeHash() {
     const p = new URLSearchParams();
-    if (S.tab !== "developers") p.set("tab", S.tab);
+    if (!LEADS_PAGE && S.tab !== "developers") p.set("tab", S.tab);
     if (S.state) p.set("state", S.state);
     if (S.credit !== "all") p.set("credit", S.credit);
     if (S.years) p.set("years", S.years);
@@ -187,21 +188,21 @@
     const years = [...new Set(ALL.map((r) => r.year))].sort();
     const seg = (key, opts) => opts.map(([v, l]) => `<button type="button" data-k="${key}" data-v="${v}" class="${S[key] === v ? "is-on" : ""}">${esc(l)}</button>`).join("");
     const yearOpts = [["", "All years"]].concat(years.map((y) => [`${y}-${y}`, String(y)]), years.length > 2 ? [[`${years[years.length - 2]}-${years[years.length - 1]}`, "Last two"]] : []);
-    $("#mk").innerHTML = `<div class="bench-head"><div><h1>Market</h1><p class="bench-sub">${rows.length.toLocaleString()} applications. Figures as submitted by applicants.</p></div>
+    $("#mk").innerHTML = `<div class="bench-head"><div><h1>${LEADS_PAGE ? "Leads" : "Developers and investors"}</h1><p class="bench-sub">${rows.length.toLocaleString()} applications. Figures as submitted by applicants.</p></div>
         <button type="button" class="btn" id="mk-dl">Download (Excel)</button></div>
       <div class="bench-bar">
         <div class="fgroup"><span class="flabel">State</span><div class="segmented" role="group" aria-label="State">${seg("state", [["", "All"]].concat(states.map((s) => [s, (CFG.states[s] || {}).name || s])))}</div></div>
         <div class="fgroup"><span class="flabel">Credit</span><div class="segmented" role="group" aria-label="Credit">${seg("credit", [["all", "Both"], ["9%", "9%"], ["4%", "4%"]])}</div></div>
         <div class="fgroup"><label class="flabel" for="mk-years">Years</label><select id="mk-years">${yearOpts.map(([v, l]) => `<option value="${v}"${S.years === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       </div>
-      <nav class="mk-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-tab="${k}" class="${S.tab === k ? "is-on" : ""}">${esc(t.label)}</button>`).join("")}</nav>
-      <section class="mk-body">${TABS[S.tab].render(rows)}</section>`;
+      ${LEADS_PAGE ? "" : `<nav class="mk-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-tab="${k}" class="${S.tab === k ? "is-on" : ""}">${esc(t.label)}</button>`).join("")}</nav>`}
+      <section class="mk-body">${LEADS_PAGE ? leads(rows) : TABS[S.tab].render(rows)}</section>`;
   }
   $("#mk").addEventListener("click", (e) => {
     const t = e.target.closest("[data-tab]"); if (t) { S.tab = t.dataset.tab; render(); return; }
     const k = e.target.closest("[data-k]"); if (k) { S[k.dataset.k] = k.dataset.v; render(); return; }
     const l = e.target.closest("[data-lead]"); if (l) { S.lead = l.dataset.lead; render(); return; }
-    if (e.target.closest("#mk-dl") && DL) M.download("market-" + DL[0] + (S.state ? "-" + S.state : ""), DL[1], DL[2]);
+    if (e.target.closest("#mk-dl") && DL) M.download(DL[0] + (S.state ? "-" + S.state : ""), DL[1], DL[2]);
   });
   $("#mk").addEventListener("change", (e) => { if (e.target.id === "mk-years") { S.years = e.target.value; render(); } });
   addEventListener("hashchange", () => { readHash(); render(); });

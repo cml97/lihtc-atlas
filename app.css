@@ -17,7 +17,7 @@
   --top-bg: #081937;
   --rail-w: 248px;
   --list-w: 336px;
-  --top-h: 52px;
+  --top-h: 60px;
   --font: "Figtree", "Proxima Nova", "Nunito Sans", Arial, sans-serif;
 }
 
@@ -44,6 +44,7 @@ button { cursor: pointer; }
 /* Top bar */
 .top {
   height: var(--top-h);
+  flex-shrink: 0;  /* full-page layouts are flex columns; never let them squeeze the header */
   display: flex;
   align-items: center;
   gap: 20px;
@@ -53,7 +54,7 @@ button { cursor: pointer; }
   border-bottom: 3px solid var(--accent);
 }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; line-height: 1; }
-.wordmark { font-weight: 700; font-size: 15px; color: #fff; letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 8px; line-height: 1; }
+.wordmark { font-weight: 700; font-size: 17px; color: #fff; letter-spacing: -0.01em; display: inline-flex; align-items: center; gap: 8px; line-height: 1; }
 .wordmark img { display: block; border-radius: 4px; }
 .brand-scope { line-height: 1; padding-top: 1px; }
 .top .back-link { display: inline-flex; align-items: center; line-height: 1; padding-top: 1px; }
@@ -322,7 +323,7 @@ body.prop-page { display: flex; flex-direction: column; min-height: 100%; }
 .back-link:hover { color: #fff; }
 /* Page switch in the top bar: Map | Benchmarks */
 .top-nav { display: flex; align-self: stretch; gap: 2px; margin-left: 4px; }
-.top-nav a { display: inline-flex; align-items: center; padding: 0 12px; color: rgba(255,255,255,0.75); font-weight: 500;
+.top-nav a { display: inline-flex; align-items: center; padding: 0 14px; color: rgba(255,255,255,0.75); font-weight: 500; font-size: 15px;
   border-bottom: 3px solid transparent; margin-bottom: -3px; text-decoration: none; }
 .top-nav a:hover { color: #fff; text-decoration: none; }
 .top-nav a.is-on { color: #fff; border-bottom-color: var(--signal); }
