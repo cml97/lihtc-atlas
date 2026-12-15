@@ -347,6 +347,19 @@ table.bench-cmp { width: auto; min-width: 60%; }
 table.bench-cmp td, table.bench-cmp th { white-space: nowrap; }
 table.bench-cmp td, table.bench-cmp thead th + th { min-width: 150px; padding-left: 24px; }
 table.bench-cmp th[scope="row"] { white-space: normal; min-width: 220px; }
+table.bench-t tr.mrow { cursor: pointer; }
+table.bench-t tr.mrow:hover > *, table.bench-t tr.mrow:focus-visible > * { background: var(--accent-soft); }
+table.bench-t tr.mrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.bench-t tr.mrow > th[scope="row"]::before { content: ""; display: inline-block; width: 0; height: 0; margin-right: 8px; vertical-align: 2px;
+  border-left: 5px solid var(--ink-3); border-top: 4px solid transparent; border-bottom: 4px solid transparent; transition: transform 0.15s; }
+table.bench-t tr.mrow.is-open > th[scope="row"]::before { transform: rotate(90deg); }
+table.bench-t tr.mrow.is-open > * { background: var(--accent-soft); }
+tr.mdetail > td { padding: 0 0 12px; background: var(--panel); }
+.mdetail-box { max-height: 360px; overflow: auto; padding: 0 12px; }
+table.mdetail-t { font-size: 13px; margin: 0; }
+table.mdetail-t thead th { position: sticky; top: 0; background: var(--panel); }
+table.mdetail-t tr.is-out td { color: var(--ink-3); }
+table.mdetail-t small { display: inline; }
 .bench-note { margin-top: 18px; font-size: 12.5px; color: var(--ink-3); max-width: 900px; }
 @media (max-width: 760px) {
   .top-nav a { padding: 0 8px; }
