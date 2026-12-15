@@ -356,7 +356,7 @@
   // ---------- boot ----------
   readHash();
   wire();
-  if (!Atlas.boot()) return;
+  if (!Atlas.boot()) { initMap(); return; }  // signed out: show the basemap behind the sign-in panel
   Atlas.fetchData(CFG.dataFile)
     .then((rows) => {
       DATA = rows;
@@ -365,7 +365,7 @@
       initMap();
     })
     .catch((err) => {
-      if (err.message === "Sign-in required") return;
+      if (err.message === "Sign-in required") { if (!mapReady) initMap(); return; }
       $("#list").innerHTML = `<li class="list-empty">Could not load the data (${esc(err.message)}). Reload, or sign out and back in.</li>`;
     });
 })();

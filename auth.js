@@ -41,15 +41,15 @@ window.Atlas = (function () {
   function promptSignIn() {
     document.documentElement.classList.add("locked");
     if (document.getElementById("gate")) return;
+    // A plain panel over the real header and basemap, not a splash page.
     const gate = document.createElement("div");
     gate.id = "gate";
-    gate.innerHTML = `<div class="gate-card">
-      <div class="wordmark">LIHTC Applicant Atlas</div>
-      <h1>Every 4% and 9% tax credit application, on a map.</h1>
-      <p>Built from state agencies' public applications and award lists. Georgia first.</p>
+    gate.className = "gate-panel";
+    gate.innerHTML = `<h1>Sign in to open the atlas</h1>
+      <p>Every 4% and 9% LIHTC application in Georgia since 2022, with a page for each property.</p>
       <a class="btn btn-primary gate-go">Sign in with your work account</a>
-      <p class="gate-small">Greysteel accounts only.</p></div>`;
-    document.body.appendChild(gate);
+      <p class="gate-small">Greysteel accounts only.</p>`;
+    (document.querySelector(".map-wrap") || document.querySelector("main") || document.body).appendChild(gate);
     gate.querySelector(".gate-go").href = signInUrl();
   }
   function paintSession() {
