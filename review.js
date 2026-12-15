@@ -20,9 +20,12 @@
       <p class="bench-sub">Records the refresh check flagged for a second look: ${ROWS.length.toLocaleString()} flags on ${new Set(ROWS.map((x) => x.id)).size.toLocaleString()} applications.
       Nothing here blocks a refresh; a broken file does, and the refresh job then stops without publishing.</p></div>
       <button type="button" class="btn" id="rv-dl">Download (Excel)</button></div>
-      <div class="bench-bar">${seg("state", states.map((s) => [s, s]), "State")}${seg("kind", Object.entries(KINDS), "Issue")}</div>
+      <div class="bench-bar"><div class="fgroup"><span class="flabel">State</span><div id="rv-state"></div></div>${seg("kind", Object.entries(KINDS), "Issue")}</div>
       ${rows.length ? `<div class="bench-scroll"><table class="t rv-t"><thead><tr><th>Property</th><th>State</th><th class="n">Round</th><th>Status</th><th>Issue</th><th>Detail</th></tr></thead>
       <tbody>${body}</tbody></table></div>` : `<p class="list-empty">Nothing flagged for these filters.</p>`}`;
+    const nm = (s) => ((window.ATLAS_CONFIG.states || {})[s] || {}).name || s;
+    Atlas.statePicker($("#rv-state"), { value: F.state, onChange: (v) => { F.state = v; render(); },
+      states: states.slice().sort((a, b) => nm(a).localeCompare(nm(b))).map((s) => [s, nm(s), count("state", s)]) });
   }
   $("#rv").addEventListener("click", (e) => {
     const b = e.target.closest("[data-k]");

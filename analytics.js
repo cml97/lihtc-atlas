@@ -74,7 +74,7 @@
       ["States", (d) => [...d.states].join(" ")], ["Equity investors", (d) => d.topInv]]];
     const body = list.map((d) => `<tr><td><a href="index.html#dev=${encodeURIComponent(d.key)}">${esc(d.name)}</a></td><td class="n">${d.n}</td><td class="n">${d.n9}</td><td class="n">${d.n4}</td>
       <td class="n">${d.won}</td><td class="n">${d.rate == null ? '<span class="muted">·</span>' : pct(d.rate)}<small class="muted"> ${d.comp ? `of ${d.comp}` : ""}</small></td>
-      <td class="n">${int(d.units)}</td><td class="n">${money(d.credits)}</td><td>${esc([...d.states].sort().join(", "))}</td><td class="muted">${esc(d.topInv)}</td></tr>`).join("");
+      <td class="n">${int(d.units)}</td><td class="n">${money(d.credits)}</td><td class="nowrap">${esc([...d.states].sort().join(", "))}</td><td class="muted">${esc(d.topInv)}</td></tr>`).join("");
     return `<p class="bench-sub">Developers by awards, then applications. Win rate counts only rounds with a published result (9% everywhere, and Ohio's competitive 4%); a developer's name links to their deals on the map.</p>
       <div class="bench-scroll"><table class="t mk-t"><thead><tr><th>Developer</th><th class="n">Applications</th><th class="n">9%</th><th class="n">4%</th><th class="n">Awarded</th><th class="n">Win rate</th>
       <th class="n">Units awarded</th><th class="n">Annual credits awarded</th><th>States</th><th>Equity investors named</th></tr></thead><tbody>${body}</tbody></table></div>`;
@@ -191,12 +191,15 @@
     $("#mk").innerHTML = `<div class="bench-head"><div><h1>${LEADS_PAGE ? "Leads" : "Developers and investors"}</h1><p class="bench-sub">${rows.length.toLocaleString()} applications. Figures as submitted by applicants.</p></div>
         <button type="button" class="btn" id="mk-dl">Download (Excel)</button></div>
       <div class="bench-bar">
-        <div class="fgroup"><span class="flabel">State</span><div class="segmented" role="group" aria-label="State">${seg("state", [["", "All"]].concat(states.map((s) => [s, (CFG.states[s] || {}).name || s])))}</div></div>
+        <div class="fgroup"><span class="flabel">State</span><div id="mk-state"></div></div>
         <div class="fgroup"><span class="flabel">Credit</span><div class="segmented" role="group" aria-label="Credit">${seg("credit", [["all", "Both"], ["9%", "9%"], ["4%", "4%"]])}</div></div>
         <div class="fgroup"><label class="flabel" for="mk-years">Years</label><select id="mk-years">${yearOpts.map(([v, l]) => `<option value="${v}"${S.years === v ? " selected" : ""}>${l}</option>`).join("")}</select></div>
       </div>
       ${LEADS_PAGE ? "" : `<nav class="mk-tabs" role="tablist">${Object.entries(TABS).map(([k, t]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" data-tab="${k}" class="${S.tab === k ? "is-on" : ""}">${esc(t.label)}</button>`).join("")}</nav>`}
       <section class="mk-body">${LEADS_PAGE ? leads(rows) : TABS[S.tab].render(rows)}</section>`;
+    const nm = (s) => (CFG.states[s] || {}).name || s;
+    Atlas.statePicker($("#mk-state"), { value: S.state, onChange: (v) => { S.state = v; render(); },
+      states: states.slice().sort((a, b) => nm(a).localeCompare(nm(b))).map((s) => [s, nm(s), ALL.filter((r) => r.state === s).length]) });
   }
   $("#mk").addEventListener("click", (e) => {
     const t = e.target.closest("[data-tab]"); if (t) { S.tab = t.dataset.tab; render(); return; }

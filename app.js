@@ -244,12 +244,16 @@
     $("#dev-menu").hidden = true;
     apply();
   }
+  // states in the data, by name, with how many applications each has under the other filters
+  let statePick = null;
+  function stateOptions() {
+    const stateName = (s) => (CFG.states[s] || {}).name || s;
+    return [...new Set(DATA.map((r) => r.state))].sort((a, b) => stateName(a).localeCompare(stateName(b)))
+      .map((s) => [s, stateName(s), countWhere("state", (r) => r.state === s)]);
+  }
   function renderRail() {
     $("#credit").querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.credit));
-    $("#state").querySelectorAll("button").forEach((b) => {
-      b.classList.toggle("is-on", b.dataset.v === S.state);
-      if (b.dataset.v !== "all") b.querySelector(".n").textContent = countWhere("state", (r) => r.state === b.dataset.v).toLocaleString();
-    });
+    if (statePick) statePick.set(S.state === "all" ? "" : S.state, stateOptions());
     renderChips($("#f-status"), "status", STATUSES, (r) => r.status, ["Awarded", "Not awarded", "Applied", "Pending", "Withdrawn"]);
     renderYears();
     renderChips($("#f-tenancy"), "tenancy", TENANCY, (r) => r.tenancy_norm || "");
@@ -511,15 +515,13 @@
       S.credit = b.dataset.v;
       apply();
     });
-    $("#state").addEventListener("click", (e) => {
-      const b = e.target.closest("button");
-      if (!b || b.dataset.v === S.state) return;
-      S.state = b.dataset.v;
+    statePick = Atlas.statePicker($("#state"), { states: stateOptions(), value: S.state === "all" ? "" : S.state, onChange: (v) => {
+      S.state = v || "all";
       apply();
       // move the map to the state picked (or to everything)
       const bb = dataBounds();
       if (mapReady && bb) map.fitBounds(bb, { padding: 30, duration: 600 });
-    });
+    } });
     const ci = $("#f-county");
     ci.addEventListener("input", () => countyMenu(ci.value));
     ci.addEventListener("focus", () => countyMenu(ci.value));

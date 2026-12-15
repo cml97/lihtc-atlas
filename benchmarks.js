@@ -14,6 +14,7 @@
   const S = { state: "", credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(), compare: "" };
   const OPEN = new Set();  // measures whose deals are shown
   let LAST_ROWS = [];      // the slice on screen, for downloads
+  let statePick = null;
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
     S.state = p.get("state") || "";
@@ -90,10 +91,10 @@
   }
   const uniq = (f) => [...new Set(DATA.filter(full).map(f))];
   function renderBar() {
-    const st = $("#b-state");
-    const states = uniq((r) => r.state).sort();
-    st.innerHTML = [["", "All"]].concat(states.map((s) => [s, (CFG.states[s] || {}).name || s]))
-      .map(([v, l]) => `<button type="button" data-v="${v}" class="${S.state === v ? "is-on" : ""}">${esc(l)}${v ? ` <span class="n">${DATA.filter((r) => matches(r, "state") && r.state === v).length}</span>` : ""}</button>`).join("");
+    const nm = (s) => (CFG.states[s] || {}).name || s;
+    const opts = uniq((r) => r.state).sort((a, b) => nm(a).localeCompare(nm(b))).map((s) => [s, nm(s), DATA.filter((r) => matches(r, "state") && r.state === s).length]);
+    if (!statePick) statePick = Atlas.statePicker($("#b-state"), { states: opts, value: S.state, onChange: (v) => { S.state = v; render(); } });
+    else statePick.set(S.state, opts);
     $("#b-credit").querySelectorAll("button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.credit));
     chips($("#b-status"), "status", ["Awarded", "Not awarded", "Applied", "Pending", "Withdrawn"].filter((v) => uniq(statusOf).includes(v)));
     chips($("#b-year"), "year", uniq((r) => r.year).sort());
@@ -201,7 +202,6 @@
   }
 
   // ---- wiring --------------------------------------------------------------------------------------------------
-  $("#b-state").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { S.state = b.dataset.v; render(); } });
   $("#b-credit").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { S.credit = b.dataset.v; render(); } });
   $("#b-compare").addEventListener("change", (e) => { S.compare = e.target.value; render(); });
   // click (or Enter on) a measure to list its deals; click again to close

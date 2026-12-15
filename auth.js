@@ -77,6 +77,53 @@ window.Atlas = (function () {
   }
   /** Every state's file, concatenated. A file that is missing (404) is skipped so one state can't break the page;
       a sign-in failure still stops everything. Records without a state are Georgia's (the first pilot). */
+  /** A typeable state filter (scales past a handful of states). opts: { states: [[code, name, count?], ...],
+      value: code or "" for all, onChange(code) }. Type a name or postal code; arrows and Enter, or click, to pick;
+      Escape or the clear button for all states. Returns { set(value, states) } to refresh it in place. */
+  function statePicker(el, opts) {
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    let states = opts.states, value = opts.value || "", active = -1, shown = [];
+    const id = "sp" + Math.random().toString(36).slice(2, 8);
+    el.classList.add("spick");
+    el.innerHTML = `<input type="text" role="combobox" aria-expanded="false" aria-controls="${id}" aria-autocomplete="list" aria-label="State" placeholder="All states" autocomplete="off" spellcheck="false">
+      <button type="button" class="spick-x" aria-label="Show all states" hidden>&times;</button><ul class="spick-list" id="${id}" role="listbox" hidden></ul>`;
+    const input = el.querySelector("input"), list = el.querySelector("ul"), clear = el.querySelector(".spick-x");
+    const nameOf = (code) => (states.find((s) => s[0] === code) || [code, code])[1];
+    function paintValue() { input.value = value ? nameOf(value) : ""; clear.hidden = !value; }
+    function open(q) {
+      q = (q || "").trim().toLowerCase();
+      shown = [["", "All states", null]].concat(states).filter((s) => !q || s[1].toLowerCase().includes(q) || s[0].toLowerCase() === q || (s[0] === "" && "all".startsWith(q)));
+      active = shown.length ? Math.max(0, shown.findIndex((s) => s[0] === value && !q)) : -1;
+      if (q && shown.length > 1 && shown[0][0] === "") active = 1;
+      list.innerHTML = shown.length ? shown.map((s, i) => `<li role="option" id="${id}-${i}" data-v="${esc(s[0])}" aria-selected="${i === active}" class="${i === active ? "is-active" : ""}${s[0] === value ? " is-on" : ""}">
+        <span>${esc(s[1])}</span>${s[2] != null ? `<span class="n">${Number(s[2]).toLocaleString()}</span>` : ""}</li>`).join("") : `<li class="spick-none">No state matches</li>`;
+      list.hidden = false; input.setAttribute("aria-expanded", "true");
+      if (active >= 0) input.setAttribute("aria-activedescendant", `${id}-${active}`);
+    }
+    function close() { list.hidden = true; input.setAttribute("aria-expanded", "false"); input.removeAttribute("aria-activedescendant"); paintValue(); }
+    function pick(v) { const changed = v !== value; value = v; close(); input.blur(); if (changed) opts.onChange(v); }
+    function move(d) {
+      if (list.hidden) return open(input.value === nameOf(value) ? "" : input.value);
+      if (!shown.length) return;
+      active = (active + d + shown.length) % shown.length;
+      list.querySelectorAll("li").forEach((li, i) => { li.classList.toggle("is-active", i === active); li.setAttribute("aria-selected", i === active); });
+      input.setAttribute("aria-activedescendant", `${id}-${active}`);
+      const li = list.children[active]; if (li) li.scrollIntoView({ block: "nearest" });
+    }
+    input.addEventListener("focus", () => { input.select(); open(""); });
+    input.addEventListener("input", () => open(input.value));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+      else if (e.key === "Enter") { e.preventDefault(); if (!list.hidden && shown[active]) pick(shown[active][0]); }
+      else if (e.key === "Escape") { close(); input.blur(); }
+    });
+    input.addEventListener("blur", () => setTimeout(() => { if (!el.contains(document.activeElement)) close(); }, 120));
+    list.addEventListener("mousedown", (e) => { const li = e.target.closest("li[data-v]"); if (li) { e.preventDefault(); pick(li.dataset.v); } });
+    clear.addEventListener("click", () => pick(""));
+    paintValue();
+    return { set(v, s) { if (s) states = s; value = v || ""; if (document.activeElement !== input) paintValue(); } };
+  }
   /** A record's full detail (data/detail/<st>/<id>.json); records from a full file are returned as they are */
   function fetchDetail(r) {
     if (!r.detail) return Promise.resolve(r);
@@ -169,5 +216,5 @@ window.Atlas = (function () {
     for (const e of m.values()) { e.name = [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0]; delete e.names; }
     return m;
   }
-  return { boot, fetchData, fetchAll, fetchDetail, placeName, addSatellite, strongBorders, remote: REMOTE, developerOf, devKey, developers };
+  return { boot, fetchData, fetchAll, fetchDetail, statePicker, placeName, addSatellite, strongBorders, remote: REMOTE, developerOf, devKey, developers };
 })();

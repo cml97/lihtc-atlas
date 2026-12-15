@@ -388,6 +388,21 @@ table.cmp-t th.cmp-deal .cmp-rm { display: block; font-size: 12px; font-weight: 
 table.cmp-t tr.cmp-sec th { background: var(--panel); color: var(--accent-ink); font-size: 13px; text-align: left; padding-top: 10px; }
 table.cmp-t th[scope="row"] { font-weight: 500; text-align: left; color: var(--ink-2); white-space: nowrap; }
 
+/* Typeable state picker (Atlas.statePicker) */
+.spick { position: relative; display: inline-flex; align-items: center; width: 200px; }
+.spick input { width: 100%; height: 30px; padding: 0 28px 0 10px; border: 1px solid var(--line-strong); border-radius: 4px; font: inherit; font-size: 13.5px; background: #fff; color: var(--ink); }
+.spick input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.spick input::placeholder { color: var(--ink-2); }
+.spick-x { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 22px; height: 22px; border: 0; background: none; color: var(--ink-3); font-size: 16px; line-height: 1; cursor: pointer; border-radius: 3px; }
+.spick-x:hover { color: var(--ink); background: var(--panel); }
+.spick-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 40; max-height: 280px; overflow-y: auto; margin: 0; padding: 4px 0; list-style: none;
+  background: #fff; border: 1px solid var(--line-strong); border-radius: 4px; box-shadow: 0 6px 18px rgba(0,0,0,.08); }
+.spick-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; font-size: 13.5px; cursor: pointer; }
+.spick-list li .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.spick-list li.is-active { background: var(--accent-soft); }
+.spick-list li.is-on { font-weight: 600; }
+.spick-list li.spick-none { color: var(--ink-3); cursor: default; }
+
 /* Market and review pages */
 .top-nav a.nav-quiet { opacity: .7; }
 .top-nav a.nav-quiet.is-on { opacity: 1; }
@@ -458,7 +473,9 @@ table.t .status-pill { padding: 0 6px; font-size: 12px; }
 .figures dd small { display: block; font-size: 12.5px; font-weight: 400; color: var(--ink-3); line-height: 1.3; }
 
 table.t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-table.t th, table.t td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.t th, table.t td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+table.t thead th { vertical-align: bottom; }  /* one- and two-line headers share a baseline */
+table.t th.n + th:not(.n), table.t td.n + td:not(.n) { padding-left: 18px; }  /* air between a number and the text after it */
 table.t th { font-weight: 600; color: var(--ink-2); font-size: 12.5px; }
 table.t td.n, table.t th.n { text-align: right; }
 table.t tr.total td { font-weight: 600; border-top: 1px solid var(--line-strong); }
