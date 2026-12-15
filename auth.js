@@ -84,9 +84,10 @@ window.Atlas = (function () {
     paintSession();
     return true;
   }
-  /** Developer identity across files: the applicant organisation (core app) or the developer column (DCA lists),
-      matched on a key that ignores case, punctuation and legal suffixes. */
-  function developerOf(r) { return r.applicant_org || r.developer_list || null; }
+  /** Developer identity: the pipeline's `developer` field (applicant organisation or DCA list team member, run
+      through data/developer_aliases.csv in the data repo), matched on a key that ignores case, punctuation and
+      legal suffixes. Keep devKey in step with tools/merge_ga.py dev_key(). */
+  function developerOf(r) { return r.developer || r.applicant_org || r.developer_list || null; }
   function devKey(name) {
     return String(name || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9 ]+/g, " ")
       .replace(/\b(the|llc|l l c|inc|incorporated|lp|l p|llp|lllp|ltd|co|company|corp|corporation)\b/g, " ")

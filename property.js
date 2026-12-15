@@ -160,8 +160,9 @@
   }
   function parties(r) {
     const body = kvHtml([
-      ["Applicant organization", devLink(r.applicant_org)],
-      ["Developer (DCA list)", r.developer_list && Atlas.devKey(r.developer_list) !== Atlas.devKey(r.applicant_org) ? devLink(r.developer_list) : (r.developer_list ? esc(r.developer_list) : null)],
+      ["Developer", devLink(Atlas.developerOf(r))],
+      ["Applicant entity", r.applicant_org && Atlas.devKey(r.applicant_org) !== Atlas.devKey(Atlas.developerOf(r)) ? esc(r.applicant_org) : null],
+      ["Team (DCA list)", r.developer_list ? esc(r.developer_list) : null],
       ["Ownership entity", qLink(r.owner_entity)],
       ["Owner principal", qLink(r.owner_principal)],
       ["Equity investor", qLink(r.equity_investor)],
