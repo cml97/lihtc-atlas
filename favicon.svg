@@ -1,7 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
-  <rect width="32" height="32" rx="6" fill="#081937"/>
-  <circle cx="12.5" cy="13" r="5.5" fill="#3b7f83" stroke="#ffffff" stroke-width="1.5"/>
-  <circle cx="21.5" cy="20.5" r="4" fill="#f29651" stroke="#ffffff" stroke-width="1.5"/>
-  <circle cx="21" cy="10" r="2.6" fill="#9aa5b1" stroke="#ffffff" stroke-width="1.2"/>
-  <circle cx="11" cy="22.5" r="2.6" fill="#9aa5b1" stroke="#ffffff" stroke-width="1.2"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <rect width="64" height="64" rx="13" fill="#0f1b33"/>
+  <!-- roof and chimney -->
+  <path d="M9 31 L32 12 L55 31" fill="none" stroke="#23b573" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="43" y="15" width="5.5" height="9" fill="#23b573"/>
+  <!-- database stack -->
+  <rect x="14" y="36" width="16" height="18" fill="#23b573"/>
+  <ellipse cx="22" cy="54" rx="8" ry="3" fill="#23b573"/>
+  <ellipse cx="22" cy="36" rx="8" ry="3" fill="#23b573"/>
+  <path d="M14 42 a8 3 0 0 0 16 0 M14 48 a8 3 0 0 0 16 0" fill="none" stroke="#0f1b33" stroke-width="1.8"/>
+  <!-- L and percent -->
+  <path d="M36 33 h6 v16 h11 v6 h-17 z" fill="#ffffff"/>
+  <circle cx="45.5" cy="38" r="2.2" fill="none" stroke="#ffffff" stroke-width="1.6"/>
+  <circle cx="52" cy="45.5" r="2.2" fill="none" stroke="#ffffff" stroke-width="1.6"/>
+  <path d="M54 35.5 L43.5 48" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
 </svg>
