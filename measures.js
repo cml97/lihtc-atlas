@@ -4,11 +4,13 @@ window.Measures = (function () {
   const n = (v) => (typeof v === "number" && isFinite(v) ? v : v != null && v !== "" && isFinite(+v) ? +v : null);
   const per = (a, b) => (n(a) != null && n(b) ? n(a) / n(b) : null);
   // index records (data/index/) carry these totals precomputed (m_*); full records compute them from their parts
-  const permDebt = (r) => (r.perm_sources ? r.perm_sources.filter((s) => /^perm/.test(s.type || "")).reduce((a, s) => a + (n(s.amount) || 0), 0) || null : n(r.m_perm_debt));
+  const permDebt = (r) => (r.perm_sources ? r.perm_sources.filter((s) => /^perm/.test(s.type || "") && s.type !== "perm_state" && s.type !== "perm_local").reduce((a, s) => a + (n(s.amount) || 0), 0) || null : n(r.m_perm_debt));
   const fedEquity = (r) => (r.perm_sources ? r.perm_sources.filter((s) => s.type === "fed_equity").reduce((a, s) => a + (n(s.amount) || 0), 0) || null : n(r.m_fed_equity));
   const acq = (r) => (r.uses ? n(r.uses.sub_acquisition ?? r.uses.acquisition) : n(r.m_acq));
   const ddf = (r) => (r.ddf_detail ? n(r.ddf_detail.amount) : n(r.m_ddf));
   const units = (r) => n(r.total_units);
+  // state and local soft loans (Florida's SAIL, ELI, HOME, RRLP, local seconds), typed perm_state / perm_local
+  const softLoans = (r) => (r.perm_sources ? r.perm_sources.filter((x) => x.type === "perm_state" || x.type === "perm_local").reduce((a, x) => a + (n(x.amount) || 0), 0) || null : n(r.m_soft));
   const fmt = {
     money: (v) => "$" + Math.round(v).toLocaleString(),
     price: (v) => "$" + v.toFixed(3).replace(/0$/, ""),
@@ -32,7 +34,12 @@ window.Measures = (function () {
     { key: "credits_unit", label: "Annual credits requested per unit", get: (r) => per(r.credits_requested, units(r)), fmt: "money", range: [500, 60000] },
     { key: "price", label: "Federal credit price", get: (r) => (r.state === "GA" ? n(r.equity_price_federal) ?? n(r.equity_price) : n(r.equity_price)), fmt: "price", range: [0.5, 1.2], note: "equity per $1 of federal credit" },
     { key: "equity_share", label: "Federal credit equity, share of TDC", get: (r) => per(fedEquity(r), r.tdc), fmt: "pct", range: [0.05, 0.95] },
-    { key: "debt_share", label: "Permanent debt, share of TDC", get: (r) => per(permDebt(r), r.tdc), fmt: "pct", range: [0.001, 0.95] },
+    { key: "debt_share", label: "Permanent debt, share of TDC", get: (r) => per(permDebt(r), r.tdc), fmt: "pct", range: [0.001, 0.95] ,
+      differs: { FL: "Florida: mortgages and bonds only; its state and local soft loans (SAIL, ELI) are a separate measure" } },
+    { key: "soft_share", label: "State and local soft loans, share of TDC", get: (r) => per(softLoans(r), r.tdc), fmt: "pct", range: [0.001, 0.95],
+      note: "SAIL, ELI, HOME, RRLP and local loans, where the application sorts them out (Florida); elsewhere they sit in permanent debt" },
+    { key: "sail_unit", label: "SAIL and ELI requested per unit", get: (r) => per((n(r.sail_request) || 0) + (n(r.eli_request) || 0) || null, units(r)), fmt: "money", range: [500, 500000],
+      note: "Florida's state loans, as requested on Florida Housing's lists" },
     { key: "rent_unit", label: "Gross rent per unit per month", get: (r) => per(r.gross_rent_annual, units(r) ? units(r) * 12 : null), fmt: "money", range: [150, 6000] },
     { key: "opex_unit", label: "Operating expenses per unit per year", get: (r) => per(r.opex_total, units(r)), fmt: "money", range: [2000, 30000], note: "including replacement reserves" },
     { key: "noi_unit", label: "Net operating income per unit per year", get: (r) => per(r.noi, units(r)), fmt: "money", range: [-5000, 40000] },

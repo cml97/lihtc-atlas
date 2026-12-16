@@ -18,13 +18,19 @@
     foundation_govt: "Foundation, charity or other government", bond_earnings_te: "Investment earnings (tax-exempt bonds)",
     bond_earnings_taxable: "Investment earnings (taxable bonds)", operating_income: "Income from operations", other: "Other",
     perm: "Permanent loan", grant: "Grant", sponsor_equity: "Other owner equity",
+    perm_state: "State soft loan", perm_local: "Local soft loan",
   };
   const SRC_COLOR = {
     perm_a: "#081937", perm_b: "#2b3a57", perm_c: "#51607b",
     fed_equity: "#3b7f83", state_equity: "#6aa5a8", historic_equity: "#a6cdcf",
     ddf: "#c9ced6", fed_grant: "#dde1e6", state_local_grant: "#e4e8ec", foundation_govt: "#ebeef1", other: "#f0f2f4",
     perm: "#6f7d96", grant: "#e4e8ec", sponsor_equity: "#d3d8df",
+    perm_state: "#b8893a", perm_local: "#d9bd84",  // soft loans (SAIL, ELI, HOME, local seconds) apart from hard debt
   };
+  // Florida names each source in its application ("SAIL Financing", "ELI Financing"): show that name
+  // (slot names such as "First Mortgage Financing" say nothing about the money: then the type, with the lender beside it)
+  const srcLabel = (s, r) => (r.state === "FL" && s.description && /^(perm_state|perm_local|grant)$/.test(s.type) && !/^(first|second|third|fourth) mortgage financing$/i.test(s.description)
+    ? s.description.replace(/^Other:\s*/, "") : SRC_LABEL[s.type] || s.type);
 
   function statusPill(s) {
     const cls = s === "Awarded" ? "awarded" : s === "Not awarded" || s === "Withdrawn" ? "not" : "pending";
@@ -143,6 +149,12 @@
       ["State credits (HOTC)", r.hotc && r.hotc.credits ? money(r.hotc.credits) : null, r.hotc_status ? `annual, ${r.hotc_status.toLowerCase()}` : "annual"],
       ["Ohio LIHTC requested", r.ohio_credits_10yr ? money(r.ohio_credits_10yr) : null, "10-year total"],
       ["Units with rental subsidy", r.state === "OH" && r.rental_subsidy_units ? int(r.rental_subsidy_units) : null, "as reported"],
+      // Florida's state soft loans, as requested on Florida Housing's lists
+      ["SAIL requested", r.sail_request ? money(r.sail_request) : null, r.eli_request ? `plus ELI ${money(r.eli_request)}` : "state loan"],
+      ["Bonds requested (MMRB)", r.state === "FL" && r.mmrb_request ? money(r.mmrb_request) : null, "Florida Housing bonds"],
+      ["Other state soft funds requested", r.state === "FL" ? (money((r.home_arp_request || 0) + (r.rrlp_request || 0) + (r.cdbg_dr_request || 0) + (r.nhtf_request || 0)) === "$0" ? null
+        : money((r.home_arp_request || 0) + (r.rrlp_request || 0) + (r.cdbg_dr_request || 0) + (r.nhtf_request || 0))) : null,
+        [r.home_arp_request ? "HOME-ARP" : null, r.rrlp_request ? "RRLP" : null, r.cdbg_dr_request ? "CDBG-DR" : null, r.nhtf_request ? "NHTF" : null].filter(Boolean).join(", ")],
       r.avg_income_pct != null ? ["Average income", r.avg_income_pct + "% AMI", r.set_aside_election]
         : ["Income averaging", r.avg_income ? "Yes" : null, "average income test elected"],
     ].filter((x) => x[1] != null);
@@ -209,9 +221,9 @@
     const srcs = (r.perm_sources || []).filter((s) => s.amount || s.lender);
     if (!srcs.length) return "";
     const total = srcs.reduce((a, s) => a + (s.amount || 0), 0);
-    const bar = srcs.filter((s) => s.amount > 0).map((s) => `<i style="width:${(100 * s.amount / total).toFixed(2)}%;background:${SRC_COLOR[s.type] || "#eee"}" title="${esc(SRC_LABEL[s.type] || s.type)}"></i>`).join("");
+    const bar = srcs.filter((s) => s.amount > 0).map((s) => `<i style="width:${(100 * s.amount / total).toFixed(2)}%;background:${SRC_COLOR[s.type] || "#eee"}" title="${esc(srcLabel(s, r))}"></i>`).join("");
     const rows = srcs.map((s) => `<tr>
-      <td><span class="swatch" style="background:${SRC_COLOR[s.type] || "#eee"}"></span>${esc(SRC_LABEL[s.type] || s.type)}</td>
+      <td><span class="swatch" style="background:${SRC_COLOR[s.type] || "#eee"}"></span>${esc(srcLabel(s, r))}</td>
       <td>${dash(s.lender)}</td>
       <td class="n">${money(s.amount) || ""}</td>
       <td class="n">${s.amount > 0 ? (100 * s.amount / total).toFixed(1) + "%" : ""}</td>
