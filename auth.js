@@ -59,7 +59,11 @@ window.Atlas = (function () {
     if (!box || !REMOTE) return;
     const p = payload(token());
     box.innerHTML = `${p && p.email ? `<span class="session-who">${String(p.email).replace(/[<>&]/g, "")}</span>` : ""}<button type="button" class="btn btn-link">Sign out</button>`;
-    box.querySelector("button").addEventListener("click", () => { clearToken(); location.reload(); });
+    box.querySelector("button").addEventListener("click", () => {
+      clearToken();
+      try { indexedDB.deleteDatabase(IDB_NAME); } catch (e) {}  // the stored copy of the data goes with the session
+      location.reload();
+    });
   }
   const cache = new Map();
   function fetchData(name) {
@@ -129,8 +133,39 @@ window.Atlas = (function () {
     if (!r.detail) return Promise.resolve(r);
     return fetchData(`detail/${String(r.state).toLowerCase()}/${r.detail}.json`).then((full) => Object.assign({}, r, full));
   }
-  function fetchAll(names) {
-    return Promise.all(names.map((n) => fetchData(n).catch((e) => { if (e.message === "Sign-in required") throw e; console.warn(e.message); return []; })))
+  /* Each state's index is kept in this browser (IndexedDB) under the fingerprint in data/index/version.json, and
+     fetched again only when that fingerprint changes: a repeat visit costs one small request instead of the whole
+     index. Signing out deletes the stored copy. If IndexedDB is unavailable, everything is fetched as before. */
+  const IDB_NAME = "lihtc-atlas";
+  function idb() {
+    return new Promise((resolve) => {
+      try {
+        const q = indexedDB.open(IDB_NAME, 1);
+        q.onupgradeneeded = () => q.result.createObjectStore("files");
+        q.onsuccess = () => resolve(q.result);
+        q.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    });
+  }
+  const idbGet = (db, k) => new Promise((resolve) => { try { const q = db.transaction("files").objectStore("files").get(k); q.onsuccess = () => resolve(q.result); q.onerror = () => resolve(null); } catch (e) { resolve(null); } });
+  const idbPut = (db, k, v) => { try { db.transaction("files", "readwrite").objectStore("files").put(v, k); } catch (e) {} };
+  async function fetchStored(name, ver, db) {
+    const v = ver && ver[name];
+    if (v && db) {
+      const hit = await idbGet(db, name);
+      if (hit && hit.v === v) return hit.rows;
+    }
+    const rows = await fetchData(name);
+    if (v && db) idbPut(db, name, { v, rows });
+    return rows;
+  }
+  async function fetchAll(names) {
+    let ver = null;
+    if (names.some((n) => n.startsWith("index/"))) {
+      try { ver = await fetchData("index/version.json"); } catch (e) { if (e.message === "Sign-in required") throw e; }
+    }
+    const db = ver ? await idb() : null;
+    return Promise.all(names.map((n) => fetchStored(n, ver, db).catch((e) => { if (e.message === "Sign-in required") throw e; console.warn(e.message); return []; })))
       .then((parts) => {
         const rows = [].concat(...parts);
         for (const r of rows) if (!r.state) r.state = "GA";
