@@ -77,6 +77,13 @@
           (/OCR/.test(r.data_depth) ? " Virginia Housing posted this one as a scan; it was read by OCR, so check key figures against the source file." : "")
         : title === "Scanned application" ? "Virginia Housing posted this application as a scan with no text, so its figures were not extracted. Open the source file for the details."
         : "Virginia Housing ranked this application but did not post it; only the rankings fields are available.";
+    } else if (r.state === "CA" || r.state === "TX") {
+      const ag = r.state === "CA" ? "CTCAC" : "TDHCA";
+      title = full ? "Full application" : `${ag} list only`;
+      text = full ? (r.state === "CA" ? "Figures are as submitted by the applicant in the CTCAC application workbook, not CTCAC's underwriting or the staff report's final numbers."
+            : "Figures are as submitted by the applicant in the TDHCA application (read from its imaged PDF), not TDHCA's underwriting.") +
+          (r.check_flags && r.check_flags.includes("sources_ne_tdc") ? " The sources submitted do not cover the total development cost." : "")
+        : `${ag} did not post a readable application for this deal; only its list fields are available.`;
     } else {
       title = full ? "Full application" : "DCA list only";
       text = full ? "Figures are as submitted by the applicant in DCA's core application, not underwritten or final. DCA blanks the ownership tab in every public file."
@@ -109,8 +116,9 @@
       ["Developer fee", money(r.developer_fee), r.ddf_detail && r.ddf_detail.amount ? `${money(r.ddf_detail.amount)} deferred` : null],
       // DCA's template quotes the combined federal + state price per $1 of federal credit; show the federal price first.
       // Virginia's quotes the federal price alone (state HOTC credits are priced separately).
-      ...(r.state === "VA" || r.state === "OH"
+      ...(r.state === "VA" || r.state === "OH" || r.state === "CA" || r.state === "TX"
         ? (r.equity_price != null ? [["Federal credit price", "$" + r.equity_price.toFixed(2), r.hotc && r.hotc.price ? `per $1 of credit; HOTC $${r.hotc.price.toFixed(2)}`
+            : r.equity_price_state ? `per $1 of credit; state credit $${Number(r.equity_price_state).toFixed(2)}`
             : r.equity_price_derived ? "per $1 of credit, from the summary's equity and credits" : "per $1 of credit"]] : [])
         : r.equity_price_federal != null
         ? [["Federal credit price", "$" + r.equity_price_federal.toFixed(2), r.equity_price != null && r.equity_price > r.equity_price_federal ? `plus state credit $${(r.equity_price - r.equity_price_federal).toFixed(2)}, $${r.equity_price.toFixed(2)} combined` : "per $1 of credit"]]
@@ -300,13 +308,41 @@
     ["gc_overhead_profit", "Contractor general requirements, overhead and profit"], ["other_contract", "Other contract costs"],
     ["owner_costs", "Owner costs (soft costs, financing, reserves)"], ["developer_fee", "Developer fee"],
   ];
+  const USES_BY_STATE = {
+    CA: [["sub_acquisition", "Acquisition"], ["sub_rehab", "Rehabilitation"], ["relocation", "Relocation"], ["sub_new_construction", "New construction"],
+      ["sub_architectural", "Architectural"], ["survey_engineering", "Survey and engineering"], ["sub_construction_interest", "Construction interest and fees"],
+      ["sub_perm_financing", "Permanent financing"], ["sub_legal", "Legal"], ["sub_reserves", "Reserves"], ["sub_contingency", "Contingency"],
+      ["sub_other", "Other project costs"], ["sub_developer", "Developer costs"]],
+    TX: [["sub_acquisition", "Acquisition"], ["sub_offsites", "Off-site work"], ["sub_site_work", "Site work"], ["sub_site_amenities", "Site amenities"],
+      ["sub_building", "Building costs"], ["contingency", "Hard cost contingency"], ["sub_contractor_fees", "Contractor general requirements, overhead and profit"],
+      ["sub_soft", "Soft costs"], ["sub_financing", "Financing"], ["sub_developer_fee", "Developer fee"], ["sub_reserves", "Reserves"]],
+  };
   function development(r) {
     const u = r.uses;
     if (!u) return "";
     const tdc = u.tdc || r.tdc;
     const units = r.total_units || null;
-    const rows = USES_LABELS.filter(([k]) => u[k] != null && u[k] !== 0).map(([k, label]) => {
+    const rows = (USES_BY_STATE[r.state] || USES_LABELS).filter(([k]) => u[k] != null && u[k] !== 0).map(([k, label]) => {
       let detail = "";
+      const pct = (v, base) => (base && v ? ` (${(100 * v / base).toFixed(1)}%)` : "");
+      if (r.state === "CA" && (k === "sub_new_construction" || k === "sub_rehab")) {
+        const s = k === "sub_new_construction" ? "new" : "rehab", base = (u["structures_" + s] || 0) + (u["site_work_" + s] || 0);
+        detail = [u["structures_" + s] ? `structures ${money(u["structures_" + s])}` : null, u["site_work_" + s] ? `site work ${money(u["site_work_" + s])}` : null,
+          u["general_requirements_" + s] ? `general requirements ${money(u["general_requirements_" + s])}${pct(u["general_requirements_" + s], base)}` : null,
+          u["contractor_overhead_" + s] ? `overhead ${money(u["contractor_overhead_" + s])}${pct(u["contractor_overhead_" + s], base)}` : null,
+          u["contractor_profit_" + s] ? `profit ${money(u["contractor_profit_" + s])}${pct(u["contractor_profit_" + s], base)}` : null,
+          u["prevailing_wages_" + s] ? `prevailing wages ${money(u["prevailing_wages_" + s])}` : null].filter(Boolean).join(", ");
+      }
+      if (r.state === "CA" && k === "sub_contingency") detail = [u.hard_contingency ? `hard ${money(u.hard_contingency)}` : null, u.soft_contingency ? `soft ${money(u.soft_contingency)}` : null].filter(Boolean).join(", ");
+      if (r.state === "CA" && k === "sub_developer" && u.developer_fee) detail = `developer fee ${money(u.developer_fee)}`;
+      if (r.state === "TX" && k === "sub_acquisition") detail = [u.site_acquisition ? `land ${money(u.site_acquisition)}` : null, u.building_acquisition ? `buildings ${money(u.building_acquisition)}` : null].filter(Boolean).join(", ");
+      if (r.state === "TX" && k === "sub_contractor_fees") {
+        const base = u.building_and_site;
+        detail = [u.general_requirements ? `general requirements ${money(u.general_requirements)}${pct(u.general_requirements, base)}` : null,
+          u.builder_overhead ? `overhead ${money(u.builder_overhead)}${pct(u.builder_overhead, base)}` : null,
+          u.builder_profit ? `profit ${money(u.builder_profit)}${pct(u.builder_profit, base)}` : null].filter(Boolean).join(", ");
+      }
+      if (r.state === "TX" && k === "sub_financing" && u.construction_interest) detail = `construction interest ${money(u.construction_interest)}`;
       if (k === "sub_acquisition") detail = [u.land != null ? `land ${money(u.land)}` : null, u.existing_structures ? `buildings ${money(u.existing_structures)}` : null].filter(Boolean).join(", ");
       if (k === "sub_structures") detail = [u.structures_new ? `new ${money(u.structures_new)}` : null, u.structures_rehab ? `rehab ${money(u.structures_rehab)}` : null].filter(Boolean).join(", ");
       if (k === "sub_contractor_services") detail = [u.builder_profit != null ? `profit ${money(u.builder_profit)}` : null, u.builder_overhead != null ? `overhead ${money(u.builder_overhead)}` : null, u.general_requirements != null ? `general requirements ${money(u.general_requirements)}` : null].filter(Boolean).join(", ");
@@ -446,7 +482,7 @@
     if (!key) return "";
     const others = all.filter((x) => x.id !== r.id && Atlas.devKey(Atlas.developerOf(x)) === key).sort((a, b) => b.year - a.year || (a.name || "").localeCompare(b.name || ""));
     const name = Atlas.developerOf(r);
-    if (!others.length) return `<section class="sec"><h2>Other applications by ${esc(name)}</h2><p class="muted">None in the atlas (Georgia and Ohio since 2022, Virginia since 2023).</p></section>`;
+    if (!others.length) return `<section class="sec"><h2>Other applications by ${esc(name)}</h2><p class="muted">None in the atlas.</p></section>`;
     const rows = others.map((x) => `<tr><td><a href="property.html?id=${encodeURIComponent(x.id)}">${esc(x.name)}</a></td><td>${esc([x.city, Atlas.placeName(x), x.state].filter(Boolean).join(", "))}</td><td class="n">${x.year} ${x.credit}</td><td><span class="status-pill ${x.status === "Awarded" ? "awarded" : x.status === "Not awarded" || x.status === "Withdrawn" ? "not" : "pending"}">${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}</span></td><td class="n">${int(x.total_units) || ""}</td></tr>`).join("");
     const states = [...new Set(others.map((x) => STATE(x).name))].join(" and ");
     return `<section class="sec"><h2>Other applications by ${esc(name)}<small>${others.length} in ${esc(states)}</small></h2>
@@ -564,6 +600,18 @@
           <li><a href="https://cis.scc.virginia.gov/EntitySearch/Index" target="_blank" rel="noopener">Virginia SCC business entity search</a>${r.owner_entity ? `<br><span class="muted">for ${esc(r.owner_entity)}</span>` : ""}</li>
         </ul></section>`;
     }
+    if (r.state === "CA" || r.state === "TX") {
+      const nm = r.state === "CA" ? "California" : "Texas", county = r.county ? `${String(r.county).replace(/ County$/i, "")} County` : null;
+      const g = county ? `https://www.google.com/search?q=${encodeURIComponent(`${county} ${nm} assessor property search`)}` : null;
+      const sos = r.state === "CA" ? ["https://bizfileonline.sos.ca.gov/search/business", "California Secretary of State business search"]
+        : ["https://comptroller.texas.gov/taxes/franchise/account-status/search", "Texas Comptroller taxable entity search"];
+      const who = r.owner_entity || (r.general_partners && r.general_partners[0]) || null;
+      return `<section class="sec lookup"><h2>Look up ownership<small>county assessor and the state's entity search</small></h2>
+        <ul class="links">
+          ${g ? `<li><a href="${esc(g)}" target="_blank" rel="noopener">Find the ${esc(county)} assessor</a>${r.street ? copy : ""}</li>` : ""}
+          <li><a href="${sos[0]}" target="_blank" rel="noopener">${sos[1]}</a>${who ? `<br><span class="muted">for ${esc(typeof who === "string" ? who : who.name || "")}</span>` : ""}</li>
+        </ul></section>`;
+    }
     const a = assessorUrl(r.county);
     return `<section class="sec lookup"><h2>Look up ownership<small>blank in DCA's files</small></h2>
       <ul class="links">
@@ -596,6 +644,17 @@
   }
 
   function source(r) {
+    if (r.state === "CA" || r.state === "TX") {
+      const ca = r.state === "CA";
+      return `<section class="sec src"><h2>Source</h2><dl class="kv">
+        ${r.source_url ? `<dt>Application</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${ca ? "Application workbook (Excel)" : "Application (PDF)"}</a>, ${ca ? "CTCAC" : "TDHCA"}</dd>` : ""}
+        ${r.staff_report_url ? `<dt>Staff report</dt><dd><a href="${esc(r.staff_report_url)}" target="_blank" rel="noopener">CTCAC staff report (PDF)</a></dd>` : ""}
+        <dt>Round</dt><dd>${esc(r.round || `${r.year} ${r.credit}`)}${r.pool ? `, ${esc(r.pool)}` : ""}</dd>
+        <dt>Status</dt><dd>${esc(r.status_source || "No results list for this round yet")}</dd>
+        <dt>Coordinates</dt><dd>${esc(r.coord_source || "none")}</dd>
+        <dt>Record depth</dt><dd>${esc(r.data_depth || "")}</dd>
+      </dl></section>`;
+    }
     if (r.state === "OH") {
       return `<section class="sec src"><h2>Source</h2><dl class="kv">
         ${r.source_url ? `<dt>Proposal summary</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${esc(r.year)} ${esc(r.program)} summary (PDF)</a>, OHFA</dd>` : ""}

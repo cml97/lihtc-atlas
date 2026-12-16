@@ -194,7 +194,7 @@
       }).join("");
       html += `<div class="bench-scroll"><table class="t bench-t bench-cmp"><thead><tr><th>Measure <small>average, with median and number of deals</small></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
     }
-    html += `<p class="bench-note">Figures are as submitted in each application to ${S.state ? esc((CFG.states[S.state] || {}).agency || "the state agency") : "the state agency (Georgia DCA, OHFA or Virginia Housing)"}, not underwritten or final.
+    html += `<p class="bench-note">Figures are as submitted in each application to ${S.state ? esc((CFG.states[S.state] || {}).agency || "the state agency") : "the state housing agency"}, not underwritten or final.
       Each measure counts only the applications that report it, so the number of deals differs by row; values outside a plausible range
       (usually a typo or a misread scan) are left out and counted. Credit price is the federal price in every state. Ohio's figures come from OHFA's proposal summaries,
       and its base hard costs include the contractor's fees (the summary does not split them out). Medians resist outliers better than averages when a slice has few deals.</p>`;

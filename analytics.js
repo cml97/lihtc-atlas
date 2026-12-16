@@ -121,7 +121,7 @@
     for (const r of rows) if (price(r) != null) flat.push(r);
     DL = ["credit-pricing", flat, [["ID", (r) => r.id], ["Name", (r) => r.name], ["State", (r) => r.state], ["Year", (r) => r.year], ["Credit", (r) => r.credit], ["Status", (r) => r.status],
       ["Equity investor", (r) => investorOf(r)], ["Federal credit price", price]]];
-    return `<p class="bench-sub">Median federal credit price projected in applications, by application year; the number in brackets is how many deals. Georgia's state credit is left out.</p>
+    return `<p class="bench-sub">Median federal credit price projected in applications, by application year; the number in brackets is how many deals. State credits (Georgia, California) are left out.</p>
       <div class="bench-scroll"><table class="t cmp-t mk-price"><thead><tr><th></th>${years.map((y) => `<th class="n">${y}</th>`).join("")}<th class="n">All years</th></tr></thead><tbody>${body}</tbody></table></div>`;
   }
 
