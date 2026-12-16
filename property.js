@@ -37,7 +37,7 @@
   // The application itself, up front: each agency's posted file, and the market study or staff report where there is one
   function docLinks(r) {
     const kind = { GA: ["Open the application", "Excel, DCA"], VA: ["Open the application", "PDF, Virginia Housing"], OH: ["Open the proposal summary", "PDF, OHFA"],
-      CA: ["Open the application", "Excel, CTCAC"], TX: ["Open the application", "PDF, TDHCA"] }[r.state] || ["Open the application", ""];
+      CA: ["Open the application", "Excel, CTCAC"], TX: ["Open the application", "PDF, TDHCA"], FL: ["Open the application", "PDF, Florida Housing"] }[r.state] || ["Open the application", ""];
     const links = [];
     if (r.source_url) links.push(`<a class="btn btn-primary doc-btn" href="${esc(r.source_url)}" target="_blank" rel="noopener">${kind[0]}<small>${kind[1]}</small></a>`);
     if (r.market_study_url) links.push(`<a class="btn doc-btn" href="${esc(r.market_study_url)}" target="_blank" rel="noopener">Market study<small>PDF</small></a>`);
@@ -89,6 +89,11 @@
           (/OCR/.test(r.data_depth) ? " Virginia Housing posted this one as a scan; it was read by OCR, so check key figures against the source file." : "")
         : title === "Scanned application" ? "Virginia Housing posted this application as a scan with no text, so its figures were not extracted. Open the source file for the details."
         : "Virginia Housing ranked this application but did not post it; only the rankings fields are available.";
+    } else if (r.state === "FL") {
+      title = full ? "Full application" : "Florida Housing list only";
+      text = full ? "Figures are as submitted by the applicant in Florida Housing's RFA application and development cost pro forma, not the credit underwriting report's numbers. Florida's application has no operating budget; that comes later, in credit underwriting." +
+          (r.check_flags && r.check_flags.includes("sources_ne_tdc") ? " The sources submitted do not cover the total development cost." : "")
+        : "From Florida Housing's RFA lists (applications received, selected, invited to credit underwriting); the application package has not been read yet. Open it for the details.";
     } else if (r.state === "CA" || r.state === "TX") {
       const ag = r.state === "CA" ? "CTCAC" : "TDHCA";
       title = full ? "Full application" : `${ag} list only`;
@@ -128,7 +133,7 @@
       ["Developer fee", money(r.developer_fee), r.ddf_detail && r.ddf_detail.amount ? `${money(r.ddf_detail.amount)} deferred` : null],
       // DCA's template quotes the combined federal + state price per $1 of federal credit; show the federal price first.
       // Virginia's quotes the federal price alone (state HOTC credits are priced separately).
-      ...(r.state === "VA" || r.state === "OH" || r.state === "CA" || r.state === "TX"
+      ...(r.state === "VA" || r.state === "OH" || r.state === "CA" || r.state === "TX" || r.state === "FL"
         ? (r.equity_price != null ? [["Federal credit price", "$" + r.equity_price.toFixed(2), r.hotc && r.hotc.price ? `per $1 of credit; HOTC $${r.hotc.price.toFixed(2)}`
             : r.equity_price_state ? `per $1 of credit; state credit $${Number(r.equity_price_state).toFixed(2)}`
             : r.equity_price_derived ? "per $1 of credit, from the summary's equity and credits" : "per $1 of credit"]] : [])
@@ -615,15 +620,16 @@
           <li><a href="https://cis.scc.virginia.gov/EntitySearch/Index" target="_blank" rel="noopener">Virginia SCC business entity search</a>${r.owner_entity ? `<br><span class="muted">for ${esc(r.owner_entity)}</span>` : ""}</li>
         </ul></section>`;
     }
-    if (r.state === "CA" || r.state === "TX") {
-      const nm = r.state === "CA" ? "California" : "Texas", county = r.county ? `${String(r.county).replace(/ County$/i, "")} County` : null;
-      const g = county ? `https://www.google.com/search?q=${encodeURIComponent(`${county} ${nm} assessor property search`)}` : null;
+    if (r.state === "CA" || r.state === "TX" || r.state === "FL") {
+      const nm = { CA: "California", TX: "Texas", FL: "Florida" }[r.state], county = r.county ? `${String(r.county).replace(/ County$/i, "")} County` : null;
+      const g = county ? `https://www.google.com/search?q=${encodeURIComponent(`${county} ${nm} ${r.state === "FL" ? "property appraiser" : "assessor"} property search`)}` : null;
       const sos = r.state === "CA" ? ["https://bizfileonline.sos.ca.gov/search/business", "California Secretary of State business search"]
+        : r.state === "FL" ? ["https://search.sunbiz.org/Inquiry/CorporationSearch/ByName", "Florida Division of Corporations (Sunbiz) search"]
         : ["https://comptroller.texas.gov/taxes/franchise/account-status/search", "Texas Comptroller taxable entity search"];
       const who = r.owner_entity || (r.general_partners && r.general_partners[0]) || null;
       return `<section class="sec lookup"><h2>Look up ownership<small>county assessor and the state's entity search</small></h2>
         <ul class="links">
-          ${g ? `<li><a href="${esc(g)}" target="_blank" rel="noopener">Find the ${esc(county)} assessor</a>${r.street ? copy : ""}</li>` : ""}
+          ${g ? `<li><a href="${esc(g)}" target="_blank" rel="noopener">Find the ${esc(county)} ${r.state === "FL" ? "property appraiser" : "assessor"}</a>${r.street ? copy : ""}</li>` : ""}
           <li><a href="${sos[0]}" target="_blank" rel="noopener">${sos[1]}</a>${who ? `<br><span class="muted">for ${esc(typeof who === "string" ? who : who.name || "")}</span>` : ""}</li>
         </ul></section>`;
     }
@@ -659,6 +665,16 @@
   }
 
   function source(r) {
+    if (r.state === "FL") {
+      return `<section class="sec src"><h2>Source</h2><dl class="kv">
+        ${r.source_url ? `<dt>Application</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">Application package (PDF)</a>, Florida Housing</dd>` : ""}
+        <dt>RFA</dt><dd>${esc(r.program || "")}${r.pool ? `, ${esc(r.pool)}` : ""}</dd>
+        <dt>Status</dt><dd>${esc(r.status_source || "")}</dd>
+        ${r.address_as_posted && r.address_as_posted !== r.street ? `<dt>Address as posted</dt><dd>${esc(r.address_as_posted)}</dd>` : ""}
+        <dt>Coordinates</dt><dd>${esc(r.coord_source || "none")}</dd>
+        <dt>Record depth</dt><dd>${esc(r.data_depth || "")}</dd>
+      </dl></section>`;
+    }
     if (r.state === "CA" || r.state === "TX") {
       const ca = r.state === "CA";
       return `<section class="sec src"><h2>Source</h2><dl class="kv">

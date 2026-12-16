@@ -69,6 +69,7 @@
     take(/ (ohio|oh) /g, () => { out.state = "OH"; out.understood.push("Ohio"); });
     take(/ (california|ca) /g, () => { out.state = "CA"; out.understood.push("California"); });
     take(/ (texas|tx) /g, () => { out.state = "TX"; out.understood.push("Texas"); });
+    take(/ (florida|fl) /g, () => { out.state = "FL"; out.understood.push("Florida"); });
     take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
     take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
     take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });
