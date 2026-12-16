@@ -34,6 +34,17 @@
   const STATE = (r) => (CFG.states && CFG.states[r.state]) || { name: r.state, agency: "the state agency" };
   const fullAddr = (r) => [r.street, r.city, r.zip ? `${r.state} ${r.zip}` : r.state].filter(Boolean).join(", ");
 
+  // The application itself, up front: each agency's posted file, and the market study or staff report where there is one
+  function docLinks(r) {
+    const kind = { GA: ["Open the application", "Excel, DCA"], VA: ["Open the application", "PDF, Virginia Housing"], OH: ["Open the proposal summary", "PDF, OHFA"],
+      CA: ["Open the application", "Excel, CTCAC"], TX: ["Open the application", "PDF, TDHCA"] }[r.state] || ["Open the application", ""];
+    const links = [];
+    if (r.source_url) links.push(`<a class="btn btn-primary doc-btn" href="${esc(r.source_url)}" target="_blank" rel="noopener">${kind[0]}<small>${kind[1]}</small></a>`);
+    if (r.market_study_url) links.push(`<a class="btn doc-btn" href="${esc(r.market_study_url)}" target="_blank" rel="noopener">Market study<small>PDF</small></a>`);
+    if (r.staff_report_url) links.push(`<a class="btn doc-btn" href="${esc(r.staff_report_url)}" target="_blank" rel="noopener">Staff report<small>PDF, CTCAC</small></a>`);
+    return links.length ? `<div class="prop-docs">${links.join("")}</div>`
+      : `<div class="prop-docs muted small">The agency did not post this application.</div>`;
+  }
   function header(r) {
     const addr = fullAddr(r);
     const dev = Atlas.developerOf(r);
@@ -57,6 +68,7 @@
           ${r.total_units ? `<span><b>${int(r.total_units)}</b> units</span>` : ""}
           ${r.section8 ? `<span class="tag tag-hap">HAP contract</span>` : r.pbra_claimed ? `<span class="tag tag-pbra">PBRA</span>` : ""}
         </div>
+        ${docLinks(r)}
       </div>
       <div class="prop-map">
         <div id="minimap"${r.lat ? "" : ' class="no-location"'}>${r.lat ? "" : "No location for this application"}</div>
@@ -176,12 +188,15 @@
       total += t;
       return `<tr><td>${brLabel(b)}</td>${tds}<td class="n">${t}</td></tr>`;
     }).join("");
-    const mismatch = r.check_flags && r.check_flags.includes("unit_mix_ne_total");
+    // Virginia: when the grid adds up to fewer units than the application, part of it was printed as an image
+    const mismatch = (r.check_flags && r.check_flags.includes("unit_mix_ne_total")) || (r.state === "VA" && r.total_units && total && total < r.total_units);
     return `<section class="sec"><h2>Unit mix<small>${total} units in the ${r.state === "VA" ? "unit grid" : "rent schedule"}</small></h2>
       <table class="t"><thead><tr><th>Bedrooms</th>${A.map((a) => `<th class="n">${esc(amiLabel(a))}</th>`).join("")}<th class="n">Total</th></tr></thead>
       <tbody>${rows}<tr class="total"><td>Total</td>${A.map((a) => `<td class="n">${colTot[a] || 0}</td>`).join("")}<td class="n">${total}</td></tr></tbody></table>
       ${r.pbra_units ? `<p>${int(r.pbra_units)} units with project-based rental assistance.</p>` : ""}
-      ${mismatch ? `<p class="check-note">The rent schedule rows the extractor read add up to ${total} units, but the application states ${int(r.total_units)}. Check the source file before relying on the mix.</p>` : ""}
+      ${mismatch ? (r.state === "VA" && total < r.total_units
+        ? `<p class="check-note">Only ${total} of the application's ${int(r.total_units)} units could be read: part of the unit grid was printed as an image. Check the source file for the rest of the mix.</p>`
+        : `<p class="check-note">The rent schedule rows the extractor read add up to ${total} units, but the application states ${int(r.total_units)}. Check the source file before relying on the mix.</p>`) : ""}
     </section>`;
   }
 

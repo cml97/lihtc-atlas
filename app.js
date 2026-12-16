@@ -142,12 +142,38 @@
     return n;
   }
 
+  // Words the search understood ("senior", "4%", "awarded", "texas") become ordinary filters on Enter or when the box
+  // loses focus, so they show in the filter bar and clear like any other; only the free text stays in the box.
+  function promoteQuery() {
+    const q = parseQuery(S.q || "");
+    if (!q.understood.length) return;
+    if (q.state) S.state = q.state;
+    if (q.credit) S.credit = q.credit;
+    q.status.forEach((v) => S.status.add(v));
+    q.years.forEach((v) => S.year.add(v));
+    q.tenancy.forEach((v) => TENANCY.filter((t) => t.startsWith(v)).forEach((t) => S.tenancy.add(t)));  // "family" includes inferred
+    q.construction.forEach((v) => S.construction.add(v));
+    q.counties.forEach((v) => S.counties.add(v));
+    q.s8.forEach((v) => S.s8.add(v));
+    S.q = q.terms.join(" ");
+    $("#q").value = S.q;
+    apply();
+  }
+  // a chip the search is about to switch on shows as selected while you type
+  function queued(facet, v) {
+    if (!S.q) return false;
+    if (facet === "tenancy") return [...Q.tenancy].some((t) => v.startsWith(t));
+    if (facet === "status") return Q.status.has(v);
+    if (facet === "construction") return Q.construction.has(v);
+    return false;
+  }
+
   // ---------- rail rendering ----------
   function renderChips(el, facet, values, getter, labels) {
     el.innerHTML = "";
     values.forEach((v, i) => {
       const n = countWhere(facet, (r) => getter(r) === v);
-      const on = S[facet].has(v);
+      const on = S[facet].has(v) || queued(facet, v);
       const b = document.createElement("button");
       b.type = "button";
       b.className = "chip" + (on ? " is-on" : "") + (n === 0 && !on ? " is-zero" : "");
@@ -543,9 +569,12 @@
     });
     let t;
     $("#q").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { S.q = e.target.value.trim(); apply(); }, 120); });
-    $("#q").addEventListener("blur", () => setTimeout(() => { $("#q-hint").hidden = true; }, 150));
+    $("#q").addEventListener("blur", () => setTimeout(() => { $("#q-hint").hidden = true; promoteQuery(); }, 150));
     $("#q").addEventListener("focus", renderHint);
-    $("#q").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; S.q = ""; apply(); } });
+    $("#q").addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.target.value = ""; S.q = ""; apply(); }
+      if (e.key === "Enter") { e.preventDefault(); clearTimeout(t); S.q = e.target.value.trim(); promoteQuery(); }
+    });
     $("#clear").addEventListener("click", () => {
       S.state = "all"; S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear(); S.s8.clear();
       S.counties.clear(); S.developers.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = ""; $("#f-dev").value = "";

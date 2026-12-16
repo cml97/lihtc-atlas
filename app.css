@@ -540,3 +540,9 @@ table.t.t-half { width: auto; min-width: 220px; }
 td.nowrap { white-space: nowrap; }
 .bench-head .btn { white-space: nowrap; }
 table.rv-t td:nth-child(3), table.rv-t td:nth-child(5) { white-space: nowrap; }
+
+/* Property page: the application file, up front under the name */
+.prop-docs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.prop-docs .doc-btn { display: inline-flex; align-items: baseline; gap: 8px; height: auto; padding: 8px 14px; text-decoration: none; font-weight: 600; }
+.prop-docs .doc-btn small { font-weight: 400; font-size: 12px; opacity: .8; }
+.prop-docs .doc-btn:hover { text-decoration: none; }
