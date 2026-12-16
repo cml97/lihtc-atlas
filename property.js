@@ -336,6 +336,11 @@
     TX: [["sub_acquisition", "Acquisition"], ["sub_offsites", "Off-site work"], ["sub_site_work", "Site work"], ["sub_site_amenities", "Site amenities"],
       ["sub_building", "Building costs"], ["contingency", "Hard cost contingency"], ["sub_contractor_fees", "Contractor general requirements, overhead and profit"],
       ["sub_soft", "Soft costs"], ["sub_financing", "Financing"], ["sub_developer_fee", "Developer fee"], ["sub_reserves", "Reserves"]],
+    // Florida's development cost pro forma: these add up to total development cost
+    FL: [["total_construction", "Construction, with the general contractor's fee"], ["hard_contingency", "Hard cost contingency"],
+      ["general_dev_costs", "General development costs"], ["soft_contingency", "Soft cost contingency"], ["financial_costs", "Financing costs"],
+      ["existing_buildings", "Acquisition of existing buildings"], ["other_acquisition", "Other acquisition costs"],
+      ["developer_fee", "Developer fee"], ["odr", "Operating deficit reserve"], ["land", "Land"]],
   };
   function development(r) {
     const u = r.uses;
@@ -363,6 +368,17 @@
           u.builder_profit ? `profit ${money(u.builder_profit)}${pct(u.builder_profit, base)}` : null].filter(Boolean).join(", ");
       }
       if (r.state === "TX" && k === "sub_financing" && u.construction_interest) detail = `construction interest ${money(u.construction_interest)}`;
+      if (r.state === "FL" && k === "total_construction") {
+        const gc = u.actual_construction != null ? u.total_construction - u.actual_construction : null;  // GR, overhead and profit in one line
+        detail = [u.new_rental_units ? `new units ${money(u.new_rental_units)}` : null, u.rehab_units ? `rehab of units ${money(u.rehab_units)}` : null,
+          u.rehab_common ? `rehab of common areas ${money(u.rehab_common)}` : null, u.accessory_buildings ? `accessory buildings ${money(u.accessory_buildings)}` : null,
+          u.recreational_amenities ? `amenities ${money(u.recreational_amenities)}` : null, u.commercial ? `commercial ${money(u.commercial)}` : null,
+          u.site_work ? `site work ${money(u.site_work)}` : null, u.off_site ? `off-site work ${money(u.off_site)}` : null,
+          u.demolition ? `demolition ${money(u.demolition)}` : null, u.other_construction ? `other ${money(u.other_construction)}` : null,
+          gc ? `general contractor's fee ${money(gc)}${pct(gc, u.actual_construction)}` : null].filter(Boolean).join(", ");
+      }
+      if (r.state === "FL" && k === "general_dev_costs") detail = [u.impact_fees ? `impact fees ${money(u.impact_fees)}` : null, u.fhfc_fees ? `Florida Housing fees ${money(u.fhfc_fees)}` : null].filter(Boolean).join(", ");
+      if (r.state === "FL" && k === "financial_costs" && u.construction_interest) detail = `construction interest ${money(u.construction_interest)}`;
       if (k === "sub_acquisition") detail = [u.land != null ? `land ${money(u.land)}` : null, u.existing_structures ? `buildings ${money(u.existing_structures)}` : null].filter(Boolean).join(", ");
       if (k === "sub_structures") detail = [u.structures_new ? `new ${money(u.structures_new)}` : null, u.structures_rehab ? `rehab ${money(u.structures_rehab)}` : null].filter(Boolean).join(", ");
       if (k === "sub_contractor_services") detail = [u.builder_profit != null ? `profit ${money(u.builder_profit)}` : null, u.builder_overhead != null ? `overhead ${money(u.builder_overhead)}` : null, u.general_requirements != null ? `general requirements ${money(u.general_requirements)}` : null].filter(Boolean).join(", ");
