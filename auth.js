@@ -2,6 +2,8 @@
    the Worker sends the browser to Microsoft, then returns it here with #atlas_token=..., which this file moves
    into storage and sends as an Authorization header. Locally (dataBase not an http URL) there is no sign-in. */
 window.Atlas = (function () {
+  // Each page notes its address (with filters) when it is left, for the property page's Back button
+  addEventListener("pagehide", () => { try { sessionStorage.setItem("atlasPrev", location.pathname + location.search + location.hash); } catch (e) {} });
   const BASE = (window.ATLAS_CONFIG.dataBase || "../ga/out").replace(/\/$/, "");
   const REMOTE = /^https?:\/\//i.test(BASE);
   const TOKEN_KEY = "lihtc.session", HASH_KEY = "lihtc.hash";

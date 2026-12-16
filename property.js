@@ -9,7 +9,16 @@
   const pct = (n) => (n == null || isNaN(n) ? null : (n * 100).toFixed(2).replace(/\.?0+$/, "") + "%");
   const dash = (v) => (v == null || v === "" ? '<span class="muted">Not stated</span>' : esc(v));
 
-  try { const h = sessionStorage.getItem("atlasHash"); if (h) $("#back").href = "index.html" + h; } catch (e) {}
+  // Back returns to the atlas page this one was opened from (map, Benchmarks, Developers, another property...), with its
+  // filters: every page notes its address when it is left (auth.js, "atlasPrev"). Kept per property, so a reload still
+  // knows where it came from; opened directly (a shared link, a new tab), it goes to the map as last seen.
+  try {
+    const here = location.pathname + location.search, prev = sessionStorage.getItem("atlasPrev");
+    const fromPrev = prev && !prev.startsWith(here) ? prev : null;
+    const back = fromPrev || sessionStorage.getItem("atlasBack:" + here);
+    if (back) { $("#back").href = back; sessionStorage.setItem("atlasBack:" + here, back); }
+    else { const h = sessionStorage.getItem("atlasHash"); if (h) $("#back").href = "index.html" + h; }
+  } catch (e) {}
 
   const SRC_LABEL = {
     perm_a: "Permanent loan A", perm_b: "Permanent loan B", perm_c: "Permanent loan C",
