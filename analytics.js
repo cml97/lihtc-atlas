@@ -10,7 +10,7 @@
   const median = (a) => { const v = a.filter((x) => x != null).sort((x, y) => x - y); return v.length ? (v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2) : null; };
   const statusOf = (r) => (r.status === "Pending / unknown" ? "Pending" : r.status);
   const competitive = (r) => r.status === "Awarded" || r.status === "Not awarded";  // a result was published
-  const S = { tab: "developers", state: "", credit: "all", years: "" };
+  const S = { tab: "developers", state: "", credit: "all", years: "", sort: "won", dir: "desc", dv: "all", q: "" };
   let ALL = [];
 
   // Equity investors: one name per firm (applications spell them many ways)
@@ -53,7 +53,35 @@
   const LEADS_PAGE = document.body.dataset.page === "leads";
   let DL = null;  // the current tab's download: [filename, rows, cols]
 
+  // Each developer's first application per state, over all the data whatever the filters (FIRST: key -> Map(state -> year)),
+  // and each state's first full year of data (START): everyone is "new" in it, so only later firsts count. A year is full
+  // when it has at least 60% of the state's median applications a year (Virginia's 2023 holds 20 4% deals, Florida's
+  // 2022 a partial 4% list); applications before it still count as a developer's history there.
+  let FIRST = new Map(), START = {};
+  function firsts() {
+    FIRST = new Map(); START = {};
+    const per = {};
+    for (const r of ALL) { per[r.state] = per[r.state] || {}; per[r.state][r.year] = (per[r.state][r.year] || 0) + 1; }
+    for (const [st, ys] of Object.entries(per)) {
+      const n = Object.values(ys).sort((a, b) => a - b), med = n[Math.floor(n.length / 2)];
+      START[st] = +Object.keys(ys).sort().find((y) => ys[y] >= 0.6 * med);
+    }
+    for (const r of ALL) {
+      const k = Atlas.devKey(Atlas.developerOf(r)); if (!k) continue;
+      if (!FIRST.has(k)) FIRST.set(k, new Map());
+      const m = FIRST.get(k); if (!m.has(r.state) || r.year < m.get(r.state)) m.set(r.state, r.year);
+    }
+  }
+  const stName = (s) => (CFG.states[s] || {}).name || s;
+  const DEV_COLS = [  // [key, heading, value for sorting, numeric]
+    ["name", "Developer", (d) => d.name.toLowerCase(), false], ["n", "Applications", (d) => d.n, true], ["n9", "9%", (d) => d.n9, true],
+    ["n4", "4%", (d) => d.n4, true], ["won", "Awarded", (d) => d.won, true], ["rate", "Win rate", (d) => d.rate, true],
+    ["units", "Units awarded", (d) => d.units, true], ["credits", "Annual credits awarded", (d) => d.credits, true],
+    ["new", "New to", (d) => d.newYear, true], ["states", "States", (d) => d.states.size, true], ["inv", "Equity investors named", (d) => d.topInv.toLowerCase() || null, false],
+  ];
+
   function developers(rows) {
+    const yrs = S.years ? S.years.split("-").map(Number) : null;
     const by = new Map();
     for (const r of rows) {
       const name = Atlas.developerOf(r), key = Atlas.devKey(name);
@@ -63,21 +91,61 @@
       d.apps.push(r); d.states.add(r.state);
       const i = investorOf(r); if (i) d.inv.set(i, (d.inv.get(i) || 0) + 1);
     }
-    const list = [...by.values()].map((d) => {
+    let list = [...by.values()].map((d) => {
       const comp = d.apps.filter(competitive), won = d.apps.filter((r) => r.status === "Awarded");
+      const fm = FIRST.get(d.key) || new Map();
+      // new to a state: first application there falls in the years shown, and after the state's data begins
+      const newIn = [...fm].filter(([st, y]) => y > START[st] && (!S.state || st === S.state) && (!yrs || (y >= yrs[0] && y <= yrs[1])))
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const newYear = newIn.length ? newIn[0][1] : null;
+      const before = newYear ? [...fm].filter(([st, y]) => y < newYear).sort((a, b) => a[1] - b[1]) : [];
       return { ...d, n: d.apps.length, won: won.length, comp: comp.length, rate: comp.length ? comp.filter((r) => r.status === "Awarded").length / comp.length : null,
         units: won.reduce((a, r) => a + (r.total_units || 0), 0), n9: d.apps.filter((r) => r.credit === "9%").length, n4: d.apps.filter((r) => r.credit === "4%").length,
-        credits: won.reduce((a, r) => a + (r.credits_awarded || r.credits_requested || 0), 0), topInv: [...d.inv.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]).join(", ") };
-    }).sort((a, b) => b.won - a.won || b.n - a.n).slice(0, 150);
+        credits: won.reduce((a, r) => a + (r.credits_awarded || r.credits_requested || 0), 0), topInv: [...d.inv.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]).join(", "),
+        newIn, newYear, before };
+    });
+    const nNew = list.filter((d) => d.newIn.length).length;
+    if (S.dv === "new") list = list.filter((d) => d.newIn.length);
+    const q = S.q.trim().toLowerCase();
+    if (q) list = list.filter((d) => d.name.toLowerCase().includes(q) || d.key.includes(q));
+    const col = DEV_COLS.find((c) => c[0] === S.sort) || DEV_COLS[4];
+    const dir = S.dir === "asc" ? 1 : -1;
+    list.sort((a, b) => {
+      const x = col[2](a), y = col[2](b);
+      if (x == null || y == null) return x == null && y == null ? b.won - a.won || b.n - a.n : x == null ? 1 : -1;  // blanks last
+      return (x < y ? -1 : x > y ? 1 : 0) * dir || b.won - a.won || b.n - a.n;
+    });
+    const newText = (d) => d.newIn.map(([st, y]) => `${st} ${y}`).join(", ");
+    const beforeText = (d) => (d.before.length ? "before: " + d.before.map(([st, y]) => `${st} ${y}`).join(", ") : "new to the atlas");
     DL = ["developers", list, [["Developer", (d) => d.name], ["Applications", (d) => d.n], ["9%", (d) => d.n9], ["4%", (d) => d.n4], ["Awarded", (d) => d.won],
       ["Win rate (rounds with a published result)", (d) => d.rate], ["Units awarded", (d) => d.units], ["Annual credits awarded", (d) => d.credits],
+      ["New to (state, year of first application)", newText], ["Active earlier", (d) => (d.newIn.length ? beforeText(d) : "")],
       ["States", (d) => [...d.states].join(" ")], ["Equity investors", (d) => d.topInv]]];
-    const body = list.map((d) => `<tr><td><a href="index.html#dev=${encodeURIComponent(d.key)}">${esc(d.name)}</a></td><td class="n">${d.n}</td><td class="n">${d.n9}</td><td class="n">${d.n4}</td>
+    const SHOW = 300;
+    const body = list.slice(0, SHOW).map((d) => `<tr><td><a href="index.html#dev=${encodeURIComponent(d.key)}">${esc(d.name)}</a></td><td class="n">${d.n}</td><td class="n">${d.n9}</td><td class="n">${d.n4}</td>
       <td class="n">${d.won}</td><td class="n">${d.rate == null ? '<span class="muted">·</span>' : pct(d.rate)}<small class="muted"> ${d.comp ? `of ${d.comp}` : ""}</small></td>
-      <td class="n">${int(d.units)}</td><td class="n">${money(d.credits)}</td><td class="nowrap">${esc([...d.states].sort().join(", "))}</td><td class="muted">${esc(d.topInv)}</td></tr>`).join("");
-    return `<p class="bench-sub">Developers by awards, then applications. Win rate counts only rounds with a published result (9% everywhere, and Ohio's competitive 4%); a developer's name links to their deals on the map.</p>
-      <div class="bench-scroll"><table class="t mk-t"><thead><tr><th>Developer</th><th class="n">Applications</th><th class="n">9%</th><th class="n">4%</th><th class="n">Awarded</th><th class="n">Win rate</th>
-      <th class="n">Units awarded</th><th class="n">Annual credits awarded</th><th>States</th><th>Equity investors named</th></tr></thead><tbody>${body}</tbody></table></div>`;
+      <td class="n">${int(d.units)}</td><td class="n">${money(d.credits)}</td>
+      <td class="nowrap">${d.newIn.length ? `${d.newIn.map(([st, y]) => `<span title="First application in ${esc(stName(st))} in the atlas: ${y} (its data is complete from ${START[st]})">${st} <b>${y}</b></span>`).join(", ")}<br><small class="muted">${esc(beforeText(d))}</small>` : ""}</td>
+      <td class="nowrap">${esc([...d.states].sort().join(", "))}</td><td class="muted">${esc(d.topInv)}</td></tr>`).join("");
+    const head = DEV_COLS.map(([k, label, , num]) => {
+      const on = k === col[0];
+      return `<th${num ? ' class="n"' : ""}${on ? ` aria-sort="${dir === 1 ? "ascending" : "descending"}"` : ""}><button type="button" class="th-sort${on ? " is-on" : ""}" data-sort="${k}">${esc(label)}<span class="th-ind" aria-hidden="true">${on ? (dir === 1 ? "▲" : "▼") : ""}</span></button></th>`;
+    }).join("");
+    // "2022 (Virginia 2023)": the usual first year, then the states that start later
+    const yc = {}; Object.values(START).forEach((y) => (yc[y] = (yc[y] || 0) + 1));
+    const common = +Object.keys(yc).sort((a, b) => yc[b] - yc[a])[0];
+    const odd = Object.entries(START).filter(([, y]) => y !== common).map(([s, y]) => `${stName(s)} ${y}`);
+    const starts = common + (odd.length ? ` (${odd.join(", ")})` : "");
+    const sub = S.dv === "new"
+      ? `Developers whose first application in ${S.state ? esc(stName(S.state)) : "a state"} came in the years shown, with where they had applied before. "First" means first in the atlas's data, which is complete from ${esc(starts)}; nobody counts as new in that first full year, since everyone is. Applications of either credit type count, awarded or not.`
+      : `Click a column to sort. Win rate counts only rounds with a published result (9% everywhere, and Ohio's competitive 4%); a developer's name links to their deals on the map. "New to" shows states where their first application in the atlas came in the years shown.`;
+    return `<div class="dev-tools"><div class="segmented" role="group" aria-label="Developers shown">
+        <button type="button" data-dv="all" class="${S.dv !== "new" ? "is-on" : ""}">All developers</button>
+        <button type="button" data-dv="new" class="${S.dv === "new" ? "is-on" : ""}">New to ${S.state ? esc(stName(S.state)) : "a state"} <span class="n">${nNew}</span></button></div>
+        <input type="search" id="dev-q" class="dev-q" placeholder="Find a developer" value="${esc(S.q)}" aria-label="Find a developer"></div>
+      <p class="bench-sub">${sub}</p>
+      ${list.length ? `<div class="bench-scroll"><table class="t mk-t dev-t"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>
+      ${list.length > SHOW ? `<p class="muted small">First ${SHOW} of ${list.length.toLocaleString()} shown; the download has all of them.</p>` : ""}` : `<p class="list-empty">No developers for these filters.</p>`}`;
   }
 
   function investors(rows) {
@@ -171,6 +239,7 @@
     const p = new URLSearchParams(location.hash.slice(1));
     S.tab = LEADS_PAGE ? "leads" : TABS[p.get("tab")] ? p.get("tab") : "developers";
     S.state = p.get("state") || ""; S.credit = p.get("credit") || "all"; S.years = p.get("years") || ""; S.lead = p.get("lead") || "";
+    S.dv = p.get("dv") === "new" ? "new" : "all"; S.sort = p.get("sort") || (S.dv === "new" ? "new" : "won"); S.dir = p.get("dir") === "asc" ? "asc" : "desc";
   }
   function writeHash() {
     const p = new URLSearchParams();
@@ -179,6 +248,11 @@
     if (S.credit !== "all") p.set("credit", S.credit);
     if (S.years) p.set("years", S.years);
     if (S.tab === "leads" && S.lead) p.set("lead", S.lead);
+    if (S.tab === "developers") {
+      if (S.dv === "new") p.set("dv", "new");
+      if (S.sort !== (S.dv === "new" ? "new" : "won")) p.set("sort", S.sort);
+      if (S.dir === "asc") p.set("dir", "asc");
+    }
     history.replaceState(null, "", "#" + p.toString());
   }
   function render() {
@@ -205,14 +279,26 @@
     const t = e.target.closest("[data-tab]"); if (t) { S.tab = t.dataset.tab; render(); return; }
     const k = e.target.closest("[data-k]"); if (k) { S[k.dataset.k] = k.dataset.v; render(); return; }
     const l = e.target.closest("[data-lead]"); if (l) { S.lead = l.dataset.lead; render(); return; }
+    const so = e.target.closest("[data-sort]");
+    if (so) {  // same column flips the order; a new one starts high to low (names A to Z)
+      const k = so.dataset.sort, c = DEV_COLS.find((x) => x[0] === k);
+      S.dir = S.sort === k ? (S.dir === "asc" ? "desc" : "asc") : c && c[3] ? "desc" : "asc"; S.sort = k; render(); return;
+    }
+    const v = e.target.closest("[data-dv]");
+    if (v) { S.dv = v.dataset.dv; S.sort = S.dv === "new" ? "new" : "won"; S.dir = "desc"; render(); return; }
     if (e.target.closest("#mk-dl") && DL) M.download(DL[0] + (S.state ? "-" + S.state : ""), DL[1], DL[2]);
   });
   $("#mk").addEventListener("change", (e) => { if (e.target.id === "mk-years") { S.years = e.target.value; render(); } });
+  $("#mk").addEventListener("input", (e) => {  // re-render as they type, keeping the box focused
+    if (e.target.id !== "dev-q") return;
+    S.q = e.target.value; const pos = e.target.selectionStart; render();
+    const box = $("#dev-q"); if (box) { box.focus(); box.setSelectionRange(pos, pos); }
+  });
   addEventListener("hashchange", () => { readHash(); render(); });
   try { const h = sessionStorage.getItem("atlasHash"); if (h) $("#nav-map").href = "index.html" + h; } catch (e) {}
   readHash();
   if (!Atlas.boot()) return;
   Atlas.fetchAll(CFG.dataFiles)
-    .then((rows) => { ALL = rows; render(); })
+    .then((rows) => { ALL = rows; firsts(); render(); })
     .catch((err) => { if (err.message !== "Sign-in required") $("#mk").innerHTML = `<p class="list-empty">Could not load the data (${esc(err.message)}).</p>`; });
 })();

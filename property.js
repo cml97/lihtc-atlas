@@ -57,13 +57,13 @@
     const place = Atlas.placeName(r);
     const gmaps = r.lat ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lon}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
     const score = r.dca_score != null ? `<span>DCA score <b>${r.dca_score}</b></span>`
-      : r.ranking_score != null ? `<span>Virginia Housing score <b>${r.ranking_score}</b></span>`
+      : r.ranking_score != null ? `<span>${r.state === "FL" ? "Florida Housing points" : "Virginia Housing score"} <b>${r.ranking_score}</b></span>${r.state === "FL" && r.lottery_number != null ? `<span>Lottery number <b>${r.lottery_number}</b></span>` : ""}`
       : r.self_score != null ? `<span>Self score <b>${r.self_score}</b></span>` : "";
     return `<div class="prop-head">
       <div class="prop-title">
         <h1>${esc(r.name)}</h1>
         <div class="prop-addr">${esc(addr)}${place ? ` (${esc(place)})` : ""}${r.coord_approx ? " <span class='muted'>, location approximate</span>" : ""}</div>
-        ${dev ? `<div class="prop-dev">Developer ${devLink(dev)}</div>` : ""}
+        ${dev ? `<div class="prop-dev">Developer ${devLink(dev)}${r.developer_as_submitted ? ` <span class="muted" title="The atlas groups a developer's spellings and single-deal companies under one name">(as submitted: ${esc(r.developer_as_submitted)})</span>` : ""}</div>` : ""}
         <div class="prop-tags">
           ${statusPill(r.status)}
           <span class="tag ${r.credit === "9%" ? "tag-9" : "tag-4"}">${r.year} ${r.credit}</span>${r.twin ? '<span class="tag tag-twin">twin</span>' : ""}
