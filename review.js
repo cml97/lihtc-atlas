@@ -2,7 +2,7 @@
 (function () {
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const KINDS = { sources: "Sources do not tie", figure: "Figure out of range", location: "Location", status: "Award result", ocr: "Read from a scan" };
+  const KINDS = { sources: "Sources do not tie", figure: "Figure out of range", location: "Location", status: "Award result", ocr: "Read from a scan", units: "Unit mix" };
   const F = { state: "", kind: "" };
   let ROWS = [];
 
