@@ -53,6 +53,29 @@
     }
     history.replaceState(null, "", "#" + p.toString());
     try { sessionStorage.setItem("atlasHash", location.hash); } catch (e) {}
+    updateRestore();
+  }
+  // "Restore last filters": the filters in force before Clear filters, or before zooming out reset the state
+  let lastFilters = null;
+  const filterKey = (hash) => { const p = new URLSearchParams(hash.replace(/^#/, "")); p.delete("view"); p.delete("sort"); return p.toString(); };
+  function rememberFilters() {
+    const k = filterKey(location.hash);
+    if (k) lastFilters = k;
+  }
+  function updateRestore() {
+    const b = document.getElementById("restore");
+    if (b) b.hidden = !lastFilters || filterKey(location.hash) === lastFilters;
+  }
+  function restoreFilters() {
+    if (!lastFilters) return;
+    const p = new URLSearchParams(lastFilters);
+    if (S.sort !== "year") p.set("sort", S.sort);
+    history.replaceState(null, "", "#" + p.toString());
+    readHash();
+    $("#q").value = S.q; $("#f-county").value = ""; $("#f-dev").value = "";
+    apply();
+    const bb = dataBounds();
+    if (mapReady && bb) map.fitBounds(bb, { padding: 30, duration: 600 });
   }
 
   // ---------- the search box understands filters ----------
@@ -552,7 +575,7 @@
         // Zoomed out past the whole country with a state picked: reset to every state, framed as on first load
         const usZoom = (map.cameraForBounds(CFG.bounds, { padding: 20 }) || {}).zoom;
         if (S.state !== "all" && usZoom && map.getZoom() < usZoom - 0.4) {
-          S.state = "all"; apply(); map.fitBounds(CFG.bounds, { padding: 20, duration: 600 }); return;
+          rememberFilters(); S.state = "all"; apply(); map.fitBounds(CFG.bounds, { padding: 20, duration: 600 }); return;
         }
         renderNational(); updateClusterMarkers(); renderList(); writeHash();
       });
@@ -690,7 +713,9 @@
       if (e.key === "Escape") { e.target.value = ""; S.q = ""; apply(); }
       if (e.key === "Enter") { e.preventDefault(); clearTimeout(t); S.q = e.target.value.trim(); promoteQuery(); }
     });
+    $("#restore").addEventListener("click", restoreFilters);
     $("#clear").addEventListener("click", () => {
+      rememberFilters();
       S.state = "all"; S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear(); S.s8.clear();
       S.counties.clear(); S.developers.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = ""; $("#f-dev").value = "";
       apply();
