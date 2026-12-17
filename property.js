@@ -317,7 +317,7 @@
       for (const f of r.ohcs_funding || []) add(f.program, null, f.amount, "approved, OHCS funding dashboard");
       if (r.oahtc_requested) rows.push(["Oregon Affordable Housing Tax Credit (OAHTC)", "requested", null, "interest rate buy-down"]);
     }
-    if (r.state === "DC") {
+    if (r.state === "DC" && !(r.soft_funds || []).length) {  // with soft_funds, those rows (dated, by closing) replace these
       add("Housing Production Trust Fund loan", null, r.hptf_loan, r.hptf_loan_source ? r.hptf_loan_source.split(";")[0] : "DHCD");
       add("Tax-exempt bonds (DCHFA)", r.bond_request, null, r.bond_request_source || r.bond_amount_source);
       add("DC housing tax credit equity", null, r.dc_lihtc_equity, r.dc_lihtc_equity_source);
