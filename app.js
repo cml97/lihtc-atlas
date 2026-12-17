@@ -548,7 +548,14 @@
       map.on("mouseleave", "points", () => { map.getCanvas().style.cursor = ""; popup.remove(); highlightRow(null); });
       map.on("click", "points", (e) => { location.href = `property.html?id=${encodeURIComponent(e.features[0].properties.id)}`; });
       map.on("sourcedata", (e) => { if (e.sourceId === "apps" && e.isSourceLoaded) updateClusterMarkers(); });
-      map.on("moveend", () => { renderNational(); updateClusterMarkers(); renderList(); writeHash(); });
+      map.on("moveend", () => {
+        // Zoomed out past the whole country with a state picked: reset to every state, framed as on first load
+        const usZoom = (map.cameraForBounds(CFG.bounds, { padding: 20 }) || {}).zoom;
+        if (S.state !== "all" && usZoom && map.getZoom() < usZoom - 0.4) {
+          S.state = "all"; apply(); map.fitBounds(CFG.bounds, { padding: 20, duration: 600 }); return;
+        }
+        renderNational(); updateClusterMarkers(); renderList(); writeHash();
+      });
       mapReady = true;
       renderNational();
       if (S.view) {
