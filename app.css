@@ -440,7 +440,7 @@ table.rv-t { font-size: 13px; }
 .prop-map { position: relative; }
 #minimap { height: 240px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
 #minimap.no-location { display: flex; align-items: center; justify-content: center; color: var(--ink-3); background: var(--panel); }
-.prop-map-links { position: absolute; left: 8px; top: 8px; display: flex; gap: 6px; }
+.prop-map-links { position: absolute; left: 8px; bottom: 8px; display: flex; gap: 6px; z-index: 2; }  /* bottom-left: the Map/Satellite switch sits top-left */
 .prop-map-links a { background: rgba(255,255,255,0.95); border: 1px solid var(--line); border-radius: 3px; padding: 2px 8px; font-size: 12.5px; font-weight: 600; }
 .pin { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 1.5px rgba(8,25,55,0.35), 0 1px 4px rgba(0,0,0,0.3); }
 .pin-awarded { background: var(--accent); } .pin-not { background: var(--muted-point); } .pin-pending { background: var(--signal); }
