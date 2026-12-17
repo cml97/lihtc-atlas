@@ -4,7 +4,7 @@
   const id = new URLSearchParams(location.search).get("id");
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-  const money = (n) => (n == null || isNaN(n) ? null : "$" + Math.round(n).toLocaleString());
+  const money = (n) => (n == null || isNaN(n) ? null : (n < 0 ? "-$" : "$") + Math.abs(Math.round(n)).toLocaleString());
   const int = (n) => (n == null || isNaN(n) ? null : Math.round(n).toLocaleString());
   const pct = (n) => (n == null || isNaN(n) ? null : (n * 100).toFixed(2).replace(/\.?0+$/, "") + "%");
   const dash = (v) => (v == null || v === "" ? '<span class="muted">Not stated</span>' : esc(v));
@@ -51,6 +51,7 @@
 
   // The application itself, up front: each agency's posted file, and the market study or staff report where there is one
   const AGENCY = (r) => (CFG.states[r.state] || {}).agency || r.state, STNAME = (r) => (CFG.states[r.state] || {}).name || r.state;
+  const scoreLabel = (r) => (r.state === "VA" ? "Virginia Housing score" : r.state === "FL" ? "Florida Housing points" : `${AGENCY(r)} score`);
   function docLinks(r) {
     const kind = { GA: ["Open the application", "Excel, DCA"], VA: ["Open the application", "PDF, Virginia Housing"], OH: ["Open the proposal summary", "PDF, OHFA"],
       CA: ["Open the application", "Excel, CTCAC"], TX: ["Open the application", "PDF, TDHCA"], FL: ["Open the application", "PDF, Florida Housing"],
@@ -69,7 +70,7 @@
     const place = Atlas.placeName(r);
     const gmaps = r.lat ? `https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lon}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
     const score = r.dca_score != null ? `<span>DCA score <b>${r.dca_score}</b></span>`
-      : r.ranking_score != null ? `<span>${r.state === "FL" ? "Florida Housing points" : "Virginia Housing score"} <b>${r.ranking_score}</b></span>${r.state === "FL" && r.lottery_number != null ? `<span>Lottery number <b>${r.lottery_number}</b></span>` : ""}`
+      : r.ranking_score != null ? `<span>${esc(scoreLabel(r))} <b>${r.ranking_score}</b></span>${r.state === "FL" && r.lottery_number != null ? `<span>Lottery number <b>${r.lottery_number}</b></span>` : ""}`
       : r.self_score != null ? `<span>Self score <b>${r.self_score}</b></span>` : "";
     return `<div class="prop-head">
       <div class="prop-title">
@@ -177,6 +178,11 @@
       ["Other state soft funds requested", r.state === "FL" ? (money((r.home_arp_request || 0) + (r.rrlp_request || 0) + (r.cdbg_dr_request || 0) + (r.nhtf_request || 0)) === "$0" ? null
         : money((r.home_arp_request || 0) + (r.rrlp_request || 0) + (r.cdbg_dr_request || 0) + (r.nhtf_request || 0))) : null,
         [r.home_arp_request ? "HOME-ARP" : null, r.rrlp_request ? "RRLP" : null, r.cdbg_dr_request ? "CDBG-DR" : null, r.nhtf_request ? "NHTF" : null].filter(Boolean).join(", ")],
+      ["Bonds requested", r.bond_request && r.state !== "FL" ? money(r.bond_request) : null, "tax-exempt bonds"],
+      ["Bonds approved", money(r.bonds_awarded || r.bond_amount_approved), r.state === "MO" ? "MHDC" : r.state === "IN" ? "IHCDA" : null],
+      ["Proposed rents", r.rent_min && r.rent_max ? `${money(r.rent_min)} to ${money(r.rent_max)}` : null, "per month, across unit types"],
+      ["Credits per unit", r.credits_per_unit && !r.additional_credit ? money(r.credits_per_unit) : null, "annual, requested"],
+      ["Federal equity", r.state === "DC" || r.state === "OR" ? money(r.fed_equity || r.lihtc_equity) : null, r.state === "OR" ? "as approved by OHCS" : "as published"],
       r.avg_income_pct != null ? ["Average income", r.avg_income_pct + "% AMI", r.set_aside_election]
         : ["Income averaging", r.avg_income ? "Yes" : null, "average income test elected"],
     ].filter((x) => x[1] != null);
@@ -268,8 +274,69 @@
         : unbalanced ? `<p class="check-note">As submitted, permanent sources differ from total development cost by ${money(Math.abs(gap))} (the application's own surplus/shortage line).</p>` : ""}
       ${r.sources_note ? `<p class="muted">Permanent loans: ${esc(r.sources_note)}.</p>` : ""}
       ${(r.gov_sources || []).length ? `<p>Government sources checked on the application: ${r.gov_sources.map(esc).join("; ")}.</p>` : ""}
-      ${r.gov_funds && Object.keys(r.gov_funds).length ? `<p>Government funds in the financing: ${Object.entries(r.gov_funds).map(([k, v]) => `${esc(k)} ${money(v)}`).join("; ")}.</p>` : ""}
     </section>`;
+  }
+
+  // Public funding beyond the housing credits: state soft loans, trust funds, HOME, state credits, bonds; requested
+  // and awarded side by side where the agency publishes both
+  const MO_AWARD = { federal_9pct_credits: "Federal 9% credits", federal_4pct_credits: "Federal 4% credits", state_9pct_credits: "Missouri state credits (with 9%)",
+    state_4pct_credits: "Missouri state credits (with 4%)", housing_trust_fund: "Missouri Housing Trust Fund", home: "HOME", fund_balance: "MHDC Fund Balance",
+    htf: "National Housing Trust Fund", mhdc_loan: "MHDC loan" };
+  function publicFunding(r) {
+    const rows = [];  // [program, requested, awarded, note]
+    const add = (p, req, aw, note) => { if (req || aw) rows.push([p, req, aw, note]); };
+    if (r.state === "FL") {
+      add("SAIL (State Apartment Incentive Loan)", r.sail_request, null, "Florida Housing");
+      add("ELI (extremely low income) loan", r.eli_request, null, "Florida Housing");
+      add("Multifamily mortgage revenue bonds", r.mmrb_request, null, "Florida Housing");
+      add("HOME-ARP", r.home_arp_request, null); add("RRLP", r.rrlp_request, null); add("CDBG-DR", r.cdbg_dr_request, null); add("National Housing Trust Fund", r.nhtf_request, null);
+    }
+    if (r.state === "IN") {
+      add("IHCDA Development Fund", r.devfund_request, r.devfund_awarded);
+      add("HOME", r.home_request, r.home_awarded);
+      add("Housing Trust Fund", r.htf_request, r.htf_awarded);
+      add("Indiana Affordable and Workforce Housing Tax Credit (state)", r.awhtc_request, r.awhtc_awarded,
+        [r.awhtc_annual ? `${money(r.awhtc_annual)} a year` : null, r.awhtc_price ? `price $${Number(r.awhtc_price).toFixed(2)}` : null, r.awhtc_investor ? `investor ${r.awhtc_investor}` : null].filter(Boolean).join(", "));
+      add("Tax-exempt bonds", null, r.bonds_awarded);
+      if (r.rental_assistance_requested) rows.push(["Rental assistance", "requested", null, typeof r.rental_assistance_requested === "string" ? r.rental_assistance_requested : ""]);
+    }
+    if (r.state === "MO") {
+      for (const l of r.mhdc_loans_requested || []) add(l.program === "HOME" ? "HOME (MHDC)" : `${l.program} (MHDC)`, l.amount, null);
+      if (!(r.mhdc_loans_requested || []).length) { add("HOME (MHDC)", r.home_request, null); add("MHDC Fund Balance", r.fund_balance_request, null); add("Other MHDC loan", r.mhdc_other_request, null); }
+      for (const [k, v] of Object.entries(r.awards || {})) if (!/credits/.test(k) || /state/.test(k)) add(MO_AWARD[k] || k.replace(/_/g, " "), null, v, "MHDC approval");
+      add("Tax-exempt bonds", null, r.bond_amount_approved, "approved");
+    }
+    if (r.state === "OR") {
+      for (const [k, v] of Object.entries(r.ohcs_request || {})) if (!/LIHTC/.test(k)) add(k, v, null, "requested from OHCS");
+      for (const f of r.ohcs_funding || []) add(f.program, null, f.amount, "approved, OHCS funding dashboard");
+      if (r.oahtc_requested) rows.push(["Oregon Affordable Housing Tax Credit (OAHTC)", "requested", null, "interest rate buy-down"]);
+    }
+    if (r.state === "DC") {
+      add("Housing Production Trust Fund loan", null, r.hptf_loan, r.hptf_loan_source ? r.hptf_loan_source.split(";")[0] : "DHCD");
+      add("Tax-exempt bonds (DCHFA)", r.bond_request, null, r.bond_request_source || r.bond_amount_source);
+      add("DC housing tax credit equity", null, r.dc_lihtc_equity, r.dc_lihtc_equity_source);
+    }
+    if (r.state === "SC") add("South Carolina state housing credits", r.state_credits_requested_form, null, "annual, as requested");
+    if (r.hotc && r.hotc.credits) add("Virginia Housing Opportunity Tax Credit", r.hotc.credits, null, r.hotc_status || "");
+    if (r.ohio_credits_10yr) add("Ohio LIHTC (state)", r.ohio_credits_10yr, null, "10-year total");
+    for (const [k, v] of Object.entries(r.gov_funds || {})) add(k, v, null, "in the financing plan");
+    if (!rows.length) return "";
+    const cell = (v) => (typeof v === "number" ? money(v) : v ? esc(v) : '<span class="muted">·</span>');
+    const hasReq = rows.some((x) => x[1]), hasAw = rows.some((x) => x[2]);
+    return `<section class="sec"><h2>Public funding<small>beyond the federal credits, as published</small></h2>
+      <table class="t"><thead><tr><th>Program</th>${hasReq ? '<th class="n">Requested</th>' : ""}${hasAw ? '<th class="n">Awarded or approved</th>' : ""}<th>Note</th></tr></thead><tbody>${
+        rows.map(([p, req, aw, note]) => `<tr><td>${esc(p)}</td>${hasReq ? `<td class="n">${cell(req)}</td>` : ""}${hasAw ? `<td class="n">${cell(aw)}</td>` : ""}<td class="muted">${esc(note || "")}</td></tr>`).join("")
+      }</tbody></table></section>`;
+  }
+
+  // DC: every dated mention of the project in the documents the record was built from
+  function timeline(r) {
+    const tl = (r.timeline || []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    if (!tl.length) return "";
+    return `<section class="sec"><h2>Record<small>each published mention, newest first</small></h2>
+      <table class="t"><thead><tr><th>Date</th><th>Stage</th><th>Detail</th><th>Source</th></tr></thead><tbody>${
+        tl.map((e) => `<tr><td class="nowrap">${esc(e.date || "")}</td><td>${esc(e.stage || "")}</td><td>${esc(e.detail || "")}</td><td>${e.url ? `<a href="${esc(e.url)}" target="_blank" rel="noopener">${esc(e.source || "source")}</a>` : esc(e.source || "")}</td></tr>`).join("")
+      }</tbody></table></section>`;
   }
 
   // ---- budgets, as submitted ----
@@ -376,9 +443,37 @@
       ["existing_buildings", "Acquisition of existing buildings"], ["other_acquisition", "Other acquisition costs"],
       ["developer_fee", "Developer fee"], ["odr", "Operating deficit reserve"], ["land", "Land"]],
   };
+  // Indiana's Form A sections a to k; South Carolina's lines carry their group names
+  const IN_SECTIONS = { a: "Acquisition", b: "Site work outside the construction contract", c: "Construction contract",
+    d: "Design and engineering", e: "Other soft costs and fees", f: "Construction financing", g: "Permanent financing",
+    h: "IHCDA fees, studies and soft cost contingency", i: "Syndication and organizational", j: "Developer fee", k: "Reserves" };
+  function linesBudget(r) {
+    const u = r.uses, tdc = u.tdc || r.tdc, units = r.total_units || null;
+    const groups = new Map();
+    for (const [sec, label, amt] of u.lines) {
+      const name = r.state === "IN" ? IN_SECTIONS[sec] || sec : sec;
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push([String(label).replace(/\*+$/, "").trim(), amt]);
+    }
+    const rows = [...groups].map(([name, items]) => {
+      const sum = items.reduce((a, [, v]) => a + (v || 0), 0);
+      if (!sum) return "";
+      const detail = items.filter(([, v]) => v).map(([l, v]) => `${l} ${money(v)}`).join(", ");
+      return `<tr><td>${esc(name)}${items.filter(([, v]) => v).length > 1 || (items[0] && items[0][0] !== name) ? `<div class="muted small">${esc(detail)}</div>` : ""}</td><td class="n">${money(sum)}</td><td class="n muted">${tdc ? (100 * sum / tdc).toFixed(1) + "%" : ""}</td><td class="n muted">${units ? money(sum / units) : ""}</td></tr>`;
+    }).join("");
+    const per = (v) => (units ? `, ${money(v / units)} per unit` : "");
+    const gc = ["general_requirements", "contractor_overhead", "contractor_profit", "builder_overhead", "builder_profit"].reduce((a, k) => a + (u[k] || 0), 0);
+    const base = (u.total_hard_costs || 0) - gc - (u.hard_contingency || 0);
+    return `<section class="sec"><h2>Development budget<small>every line of the application's budget, as submitted</small></h2>
+      <table class="t"><thead><tr><th>Use</th><th class="n">Amount</th><th class="n">Share</th><th class="n">Per unit</th></tr></thead>
+      <tbody>${rows}<tr class="total"><td>Total development cost</td><td class="n">${money(tdc)}</td><td class="n">100%</td><td class="n">${units && tdc ? money(tdc / units) : ""}</td></tr></tbody></table>
+      ${u.total_hard_costs ? `<p>Total construction hard costs ${money(u.total_hard_costs)}${per(u.total_hard_costs)}${gc && base > 0 ? `; the contractor's general requirements, overhead and profit ${money(gc)} (${(100 * gc / base).toFixed(1)}% of the work they are charged on)` : ""}.</p>` : ""}
+      ${u.eligible_basis ? `<p>Eligible basis ${money(u.eligible_basis)}${u.ineligible_costs ? `; ineligible costs ${money(u.ineligible_costs)}` : ""}.</p>` : ""}</section>`;
+  }
   function development(r) {
     const u = r.uses;
     if (!u) return "";
+    if (!USES_BY_STATE[r.state] && Array.isArray(u.lines) && u.lines.length) return linesBudget(r);
     const tdc = u.tdc || r.tdc;
     const units = r.total_units || null;
     const rows = (USES_BY_STATE[r.state] || USES_LABELS).filter(([k]) => u[k] != null && u[k] !== 0).map(([k, label]) => {
@@ -614,9 +709,16 @@
       ["USDA rural", r.usda_rural],
       ["Extended use", r.extended_use_years ? `${r.extended_use_years} years` : null],
       ["Site acreage", r.site_acres != null ? Number(r.site_acres).toFixed(2) : null],
+      ["MSHDA categories applied in", r.state === "MI" && (r.categories || []).length ? r.categories.join(", ") : null],
+      ["MSHDA set-asides applied for", r.state === "MI" && (r.set_asides || []).length ? r.set_asides.join(", ") : null],
+      ["Funded in", r.category_funded || r.mshda_funded_in],
+      ["PSH units", r.psh_units ? int(r.psh_units) : null],
+      ["PSH self score", r.psh_self_score],
+      ["Ward", r.ward],
       ["Self score", r.self_score],
+      ["Final score", r.final_score ?? r.mshda_final_score],
       ["DCA score", r.dca_score],
-      ["Virginia Housing score", r.ranking_score],
+      [scoreLabel(r), r.ranking_score],
     ]);
     return body ? `<section class="sec"><h2>Set-asides and site</h2>${body}</section>` : "";
   }
@@ -800,7 +902,7 @@
       document.title = `${r.name} | LIHTC Application Atlas`;
       $("#prop").innerHTML = header(r) +
         `<div class="prop-grid"><div class="prop-main">` +
-        figures(r) + (Measures.full(r) ? compsSection(r, all) : "") + unitMix(r) + unitRents(r) + sources(r) + operating(r) + development(r) + deferredFee(r) + history(r, all) + developerDeals(r, all) +
+        figures(r) + (Measures.full(r) ? compsSection(r, all) : "") + unitMix(r) + unitRents(r) + sources(r) + publicFunding(r) + operating(r) + development(r) + deferredFee(r) + timeline(r) + history(r, all) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
         rounds(r, all) +
         `</div><aside class="prop-side">` + depthNote(r) + parties(r) + section8(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;
