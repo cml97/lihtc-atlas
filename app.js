@@ -76,6 +76,13 @@
     take(/ (missouri|mo) /g, () => { out.state = "MO"; out.understood.push("Missouri"); });
     take(/ (oregon) /g, () => { out.state = "OR"; out.understood.push("Oregon"); });
     take(/ (washington dc|district of columbia|dc) /g, () => { out.state = "DC"; out.understood.push("District of Columbia"); });
+    take(/ (pennsylvania|pa) /g, () => { out.state = "PA"; out.understood.push("Pennsylvania"); });
+    take(/ (new york|ny) /g, () => { out.state = "NY"; out.understood.push("New York"); });
+    take(/ (new jersey|nj) /g, () => { out.state = "NJ"; out.understood.push("New Jersey"); });
+    take(/ (illinois) /g, () => { out.state = "IL"; out.understood.push("Illinois"); });
+    take(/ (tennessee|tn) /g, () => { out.state = "TN"; out.understood.push("Tennessee"); });
+    take(/ (colorado) /g, () => { out.state = "CO"; out.understood.push("Colorado"); });
+    take(/ (arizona|az) /g, () => { out.state = "AZ"; out.understood.push("Arizona"); });
     take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
     take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
     take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });
