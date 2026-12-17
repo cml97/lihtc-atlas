@@ -574,3 +574,18 @@ table.dev-t td:first-child { min-width: 230px; }
 table.wn-t td:first-child { min-width: 200px; }
 table.wn-t td:last-child { font-size: 12.5px; }
 .wn-more { margin: 6px 0 4px; font-size: 13px; }
+
+/* Property page: the property's path through the rounds */
+.journey-sec { margin: 4px 0 18px; }
+.journey-line { margin: 0 0 8px; font-size: 14px; color: var(--ink); }
+.journey { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.j-step { display: inline-flex; flex-direction: column; padding: 4px 10px; border: 1px solid var(--line-strong); border-left-width: 3px; border-radius: 4px; background: var(--ground); font-size: 12.5px; color: var(--ink-2); line-height: 1.35; }
+.j-step b { color: var(--ink); font-weight: 600; }
+.j-step small { color: var(--ink-3); font-size: 11px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.j-step:hover { border-color: var(--accent); }
+.j-step.awarded { border-left-color: var(--accent); }
+.j-step.not { border-left-color: #9aa5b1; }
+.j-step.pending { border-left-color: #f29651; }
+.j-step.is-self { box-shadow: 0 0 0 2px var(--accent-soft); }
+.j-step.j-fund, .j-step.j-pis { border-left-color: var(--ink-3); border-style: dashed; border-left-style: solid; }
+.j-arrow { color: var(--ink-3); font-size: 13px; }

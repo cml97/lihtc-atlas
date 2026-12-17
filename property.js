@@ -662,6 +662,41 @@
   }
 
   // The property's other applications (all rounds, both credits) and what HUD's LIHTC database says about it
+  // The property's path through the rounds, under its name: "Awarded in 2025 after applying in 2023 and 2024", then
+  // each application in order, with the soft funds and HUD's placed-in-service year that date the rest of its story
+  function journey(r, all) {
+    const byId = new Map(all.map((x) => [x.id, x]));
+    const rounds = [r].concat((r.related_ids || []).map((id) => byId.get(id)).filter(Boolean))
+      .sort((a, b) => a.year - b.year || a.credit.localeCompare(b.credit));
+    const pis = r.placed_in_service || ((r.hud_lihtc || []).find((h) => h.relation === "placed in service") || {}).yr_pis;
+    const soft = (r.soft_funds || []).filter((f) => f.year || f.round);
+    if (rounds.length < 2 && !pis && !soft.length) return "";
+    const yrs = (xs) => { const ys = [...new Set(xs.map((x) => x.year))]; return ys.length < 3 ? ys.join(" and ") : ys.slice(0, -1).join(", ") + " and " + ys[ys.length - 1]; };
+    const awarded = rounds.filter((x) => x.status === "Awarded");
+    const first = awarded[0];
+    let line;
+    if (first) {
+      const before = rounds.filter((x) => x.year < first.year && x.status !== "Awarded");
+      const after = rounds.filter((x) => x.year > first.year || (x.year === first.year && x !== first && x.status !== "Awarded"));
+      line = `Awarded ${first.credit} credits in ${first.year}` + (before.length ? ` after applying in ${yrs(before)}` : rounds.length > 1 ? " on its first application" : "") +
+        (after.length ? `; applied again in ${yrs(after)}` : "") + ".";
+    } else {
+      const pend = rounds.filter((x) => !/Not awarded|Withdrawn/.test(x.status));
+      line = rounds.length > 1 ? `Applied ${rounds.length} times, in ${yrs(rounds)}; not awarded${pend.length ? " so far" : ""}.` : "";
+    }
+    if (pis) line += ` HUD lists it as placed in service in ${pis}.`;
+    const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+    const cls = (x) => (x.status === "Awarded" ? "awarded" : /Not awarded|Withdrawn/.test(x.status) ? "not" : "pending");
+    const steps = rounds.map((x) => {
+      const inner = `<b>${x.year} ${esc(x.credit)}</b> ${esc(x.status === "Pending / unknown" ? "Pending" : x.status)}${norm(x.name) !== norm(r.name) ? `<small>${esc(x.name)}</small>` : ""}`;
+      return x === r ? `<span class="j-step ${cls(x)} is-self" title="This application">${inner}</span>`
+        : `<a class="j-step ${cls(x)}" href="property.html?id=${encodeURIComponent(x.id)}">${inner}</a>`;
+    });
+    for (const f of soft) steps.push(`<span class="j-step j-fund"><b>${esc(f.round || f.year)}</b> ${esc(f.program)} ${money(f.awarded || f.requested) || ""}</span>`);
+    if (pis) steps.push(`<span class="j-step j-pis"><b>${esc(pis)}</b> Placed in service</span>`);
+    return `<section class="journey-sec"><p class="journey-line">${esc(line)}</p><div class="journey">${steps.join('<span class="j-arrow" aria-hidden="true">→</span>')}</div></section>`;
+  }
+
   function history(r, all) {
     const rounds = (r.related_ids || []).map((id) => all.find((x) => x.id === id)).filter(Boolean).sort((a, b) => a.year - b.year || a.credit.localeCompare(b.credit));
     const hud = r.hud_lihtc || [];
@@ -906,7 +941,7 @@
     .then(([all, r]) => {
       if (!r) { $("#prop").innerHTML = `<p class="list-empty">No application with id ${esc(id)}.</p>`; return; }
       document.title = `${r.name} | LIHTC Application Atlas`;
-      $("#prop").innerHTML = header(r) +
+      $("#prop").innerHTML = header(r) + journey(r, all) +
         `<div class="prop-grid"><div class="prop-main">` +
         figures(r) + (Measures.full(r) ? compsSection(r, all) : "") + unitMix(r) + unitRents(r) + sources(r) + publicFunding(r) + operating(r) + development(r) + deferredFee(r) + timeline(r) + history(r, all) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +

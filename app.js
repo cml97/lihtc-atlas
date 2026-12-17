@@ -385,7 +385,7 @@
       const place = [r.city, pn && r.city && pn === r.city + " City" ? null : pn, r.state].filter(Boolean).join(", ");
       const credit = r.credit === "9%" ? "tag tag-9" : "tag tag-4";
       a.innerHTML = `<div><span class="row-name">${esc(r.name)}</span> <span class="row-place">${esc(place)}</span></div>
-        <div class="row-meta"><span class="${credit}">${r.year} ${r.credit}</span>${r.twin ? '<span class="tag tag-twin">twin</span>' : ""}<span class="${statusClass(r.status)}">${esc(r.status === "Pending / unknown" ? "Pending" : r.status)}</span><span>${fmtUnits(r.total_units)}</span>${r.section8 ? `<span class="tag tag-hap" title="HAP contract: ${r.section8.contract_units} units, expires ${esc(r.section8.expires || "")}">HAP</span>` : r.pbra_claimed ? '<span class="tag tag-pbra" title="Application claims project-based rental assistance">PBRA</span>' : ""}${r.coord_approx ? '<span class="approx">approx. location</span>' : ""}</div>`;
+        <div class="row-meta"><span class="${credit}">${r.year} ${r.credit}</span>${r.twin ? '<span class="tag tag-twin">twin</span>' : ""}${roundsTag(r)}<span class="${statusClass(r.status)}">${esc(r.status === "Pending / unknown" ? "Pending" : r.status)}</span><span>${fmtUnits(r.total_units)}</span>${r.section8 ? `<span class="tag tag-hap" title="HAP contract: ${r.section8.contract_units} units, expires ${esc(r.section8.expires || "")}">HAP</span>` : r.pbra_claimed ? '<span class="tag tag-pbra" title="Application claims project-based rental assistance">PBRA</span>' : ""}${r.coord_approx ? '<span class="approx">approx. location</span>' : ""}</div>`;
       a.addEventListener("mouseenter", () => highlight(r.id));
       a.addEventListener("mouseleave", () => highlight(null));
       li.appendChild(a);
@@ -408,6 +408,15 @@
     }
     list.innerHTML = "";
     list.appendChild(frag);
+  }
+  // "3 rounds": the property applied in other rounds too (hover lists them)
+  let BYID = new Map();
+  function roundsTag(r) {
+    const others = (r.related_ids || []).map((id) => BYID.get(id)).filter(Boolean);
+    if (!others.length) return "";
+    const all = [r].concat(others).sort((a, b) => a.year - b.year);
+    const tip = all.map((x) => `${x.year} ${x.credit}: ${x.status === "Pending / unknown" ? "Pending" : x.status}`).join("; ");
+    return `<span class="tag tag-twin" title="${esc(tip)}">${all.length} rounds</span>`;
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
@@ -688,6 +697,7 @@
   Atlas.fetchAll(CFG.dataFiles)
     .then((rows) => {
       DATA = rows;
+      BYID = new Map(DATA.map((r) => [r.id, r]));
       for (const r of DATA) {
         r._blob = searchBlob(r); r._devkey = Atlas.devKey(Atlas.developerOf(r));
         if (r.county && !CLABEL.has(r.county)) CLABEL.set(r.county, `${Atlas.placeName(r)}, ${r.state}`);
