@@ -432,6 +432,13 @@
   // instead of thousands of points, and the list shows the states; picking a state, or zooming in, brings the points.
   const NATIONAL_ZOOM = 6.2;
   const national = () => S.state === "all" && mapReady && map.getZoom() < NATIONAL_ZOOM;
+  // Where each state's marker sits: the middle of the state's shape [lon, lat], not its applications (which cluster in cities)
+  const STATE_CENTER = {
+    AZ: [-111.7, 34.3], CA: [-119.6, 37.2], CO: [-105.5, 39.0], DC: [-77.02, 38.9], FL: [-81.6, 28.3], GA: [-83.4, 32.7],
+    IL: [-89.2, 40.0], IN: [-86.3, 39.9], MI: [-84.7, 43.6], MO: [-92.5, 38.4], NJ: [-74.6, 40.1], NY: [-75.4, 42.9],
+    OH: [-82.8, 40.3], OR: [-120.6, 43.9], PA: [-77.6, 40.9], SC: [-80.9, 33.85], TN: [-86.3, 35.85], TX: [-99.3, 31.3],
+    VA: [-79.3, 37.3],
+  };
   function stateSummary() {
     const by = new Map();
     for (const r of filtered) {
@@ -442,8 +449,10 @@
       if (r.lat && !r.coord_approx) { s.lats.push(r.lat); s.lons.push(r.lon); }
     }
     const mid = (a) => { const v = a.slice().sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
-    return [...by.values()].filter((s) => s.lats.length).map((s) => Object.assign(s, { lat: mid(s.lats), lon: mid(s.lons) }))
-      .sort((a, b) => b.point_count - a.point_count);
+    return [...by.values()].map((s) => {
+      const c = STATE_CENTER[s.state];
+      return c ? Object.assign(s, { lon: c[0], lat: c[1] }) : s.lats.length ? Object.assign(s, { lat: mid(s.lats), lon: mid(s.lons) }) : null;
+    }).filter(Boolean).sort((a, b) => b.point_count - a.point_count);
   }
   const stateMarkers = [];
   function pickState(st) {
@@ -460,7 +469,7 @@
     if (!on) return;
     clearClusterMarkers();
     for (const s of stateSummary()) {
-      const el = donut(s);
+      const el = donut(s, true);
       el.classList.add("state-marker");
       el.insertAdjacentHTML("beforeend", `<span class="state-marker-label">${esc(s.state)}</span>`);
       el.title = `${(CFG.states[s.state] || {}).name || s.state}: ${s.point_count.toLocaleString()} applications, ${s.awarded.toLocaleString()} awarded. Click to show them.`;
@@ -553,10 +562,12 @@
   // mostly awarded" rather than a bare number. HTML markers are rebuilt from the source's cluster features.
   const markers = {}, markersOnScreen = {};
   const DONUT = [["awarded", "#3b7f83"], ["notaw", "#9aa5b1"], ["pend", "#f29651"]];
-  function donut(p) {
+  // small: the national view's state markers, kept compact so neighbouring states don't touch
+  function donut(p, small) {
     const n = p.point_count;
-    const r = n >= 1000 ? 30 : n >= 300 ? 27 : n >= 100 ? 24 : n >= 30 ? 20 : n >= 10 ? 17 : 14;
-    const r0 = r - 4.5;
+    const r = small ? (n >= 1000 ? 22 : n >= 300 ? 20 : n >= 100 ? 18 : 16)
+      : n >= 1000 ? 30 : n >= 300 ? 27 : n >= 100 ? 24 : n >= 30 ? 20 : n >= 10 ? 17 : 14;
+    const r0 = r - (small ? 3.5 : 4.5);
     const w = r * 2;
     let html = `<svg width="${w}" height="${w}" viewBox="0 0 ${w} ${w}" style="display:block">`;
     let a = 0;
@@ -568,7 +579,7 @@
       a = a1;
     }
     html += `<circle cx="${r}" cy="${r}" r="${r0}" fill="#fff"/>
-      <text x="${r}" y="${r}" dy="0.36em" text-anchor="middle" font-family="Figtree, Arial, sans-serif" font-size="${n >= 1000 ? 12.5 : n >= 100 ? 12 : 11.5}" font-weight="600" fill="#081937">${n}</text></svg>`;
+      <text x="${r}" y="${r}" dy="0.36em" text-anchor="middle" font-family="Figtree, Arial, sans-serif" font-size="${small ? (n >= 1000 ? 10.5 : 11) : n >= 1000 ? 12.5 : n >= 100 ? 12 : 11.5}" font-weight="600" fill="#081937">${n}</text></svg>`;
     const el = document.createElement("div");
     el.className = "cluster";
     el.innerHTML = html;
