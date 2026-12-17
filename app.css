@@ -284,6 +284,9 @@ select {
 .legend-cluster svg { flex: none; }
 .cluster { cursor: pointer; filter: drop-shadow(0 1px 1px rgba(8,25,55,0.25)); }
 .cluster:hover { filter: drop-shadow(0 1px 3px rgba(8,25,55,0.45)); }
+.state-marker { display: flex; flex-direction: column; align-items: center; }
+.state-marker-label { margin-top: 2px; padding: 0 5px; border-radius: 3px; background: rgba(255,255,255,0.92); font: 600 11px/16px Figtree, Arial, sans-serif; color: var(--ink); letter-spacing: 0.02em; }
+.state-row .row-place { color: var(--ink-3); }
 
 .maplibregl-popup-content {
   font-family: var(--font);

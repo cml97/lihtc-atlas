@@ -50,9 +50,12 @@
   const fullAddr = (r) => [r.street, r.city, r.zip ? `${r.state} ${r.zip}` : r.state].filter(Boolean).join(", ");
 
   // The application itself, up front: each agency's posted file, and the market study or staff report where there is one
+  const AGENCY = (r) => (CFG.states[r.state] || {}).agency || r.state, STNAME = (r) => (CFG.states[r.state] || {}).name || r.state;
   function docLinks(r) {
     const kind = { GA: ["Open the application", "Excel, DCA"], VA: ["Open the application", "PDF, Virginia Housing"], OH: ["Open the proposal summary", "PDF, OHFA"],
-      CA: ["Open the application", "Excel, CTCAC"], TX: ["Open the application", "PDF, TDHCA"], FL: ["Open the application", "PDF, Florida Housing"] }[r.state] || ["Open the application", ""];
+      CA: ["Open the application", "Excel, CTCAC"], TX: ["Open the application", "PDF, TDHCA"], FL: ["Open the application", "PDF, Florida Housing"],
+      MO: ["Open the summary", "PDF, MHDC"], OR: ["Open the source", "OHCS"], DC: ["Open the source", "DHCD / DCHFA"], MI: ["Open the source list", "PDF, MSHDA"] }[r.state]
+      || ["Open the application", `PDF, ${AGENCY(r)}`];
     const links = [];
     if (r.source_url) links.push(`<a class="btn btn-primary doc-btn" href="${esc(r.source_url)}" target="_blank" rel="noopener">${kind[0]}<small>${kind[1]}</small></a>`);
     if (r.market_study_url) links.push(`<a class="btn doc-btn" href="${esc(r.market_study_url)}" target="_blank" rel="noopener">Market study<small>PDF</small></a>`);
@@ -116,6 +119,16 @@
             : "Figures are as submitted by the applicant in the TDHCA application (read from its imaged PDF), not TDHCA's underwriting.") +
           (r.check_flags && r.check_flags.includes("sources_ne_tdc") ? " The sources submitted do not cover the total development cost." : "")
         : `${ag} did not post a readable application for this deal; only its list fields are available.`;
+    } else if (r.state !== "GA") {
+      // states added from the cloud builds (MI, IN, SC, MO, OR, DC): the record says what it came from
+      const ag = AGENCY(r);
+      const summary = r.data_depth && /summar/i.test(r.data_depth);
+      title = full ? "Full application" : r.state === "DC" ? "Awards and pipeline" : summary ? "Application summary" : "List only";
+      text = full ? `Figures are as submitted by the applicant in the application ${ag} posted, not ${ag}'s underwriting or final numbers.` +
+          (r.check_flags && r.check_flags.includes("sources_ne_tdc") ? " The sources submitted do not cover the total development cost." : "")
+        : r.state === "DC" ? "DC posts no tax credit applications. This record is built from DHCD's and DCHFA's published awards, bond closings and pipeline reports; each figure names its source below."
+        : `${esc(r.data_depth || `From ${ag}'s published lists`)}.` + (summary ? ` Figures are as ${ag} summarised the application, not the application itself.` : " Open the source for anything else.");
+      if (r.additional_credit) text += " This is a request for additional credit on a deal awarded in an earlier round; the credit shown is the extra amount only.";
     } else {
       title = full ? "Full application" : "DCA list only";
       text = full ? "Figures are as submitted by the applicant in DCA's core application, not underwritten or final. DCA blanks the ownership tab in every public file."
@@ -670,6 +683,17 @@
           <li><a href="${sos[0]}" target="_blank" rel="noopener">${sos[1]}</a>${who ? `<br><span class="muted">for ${esc(typeof who === "string" ? who : who.name || "")}</span>` : ""}</li>
         </ul></section>`;
     }
+    if (r.state !== "GA") {
+      const nm = STNAME(r), county = r.county ? `${String(r.county).replace(/ County$/i, "")}${r.state === "DC" ? "" : " County"}` : null;
+      const g = r.state === "DC" ? "https://mytax.dc.gov/_/#2" : county ? `https://www.google.com/search?q=${encodeURIComponent(`${county} ${nm} assessor property search`)}` : null;
+      const sos = `https://www.google.com/search?q=${encodeURIComponent(`${nm} ${r.state === "DC" ? "DLCP CorpOnline" : "Secretary of State"} business entity search`)}`;
+      const who = r.owner_entity || r.applicant_org || null;
+      return `<section class="sec lookup"><h2>Look up ownership<small>county assessor and the state's entity search</small></h2>
+        <ul class="links">
+          ${g ? `<li><a href="${esc(g)}" target="_blank" rel="noopener">${r.state === "DC" ? "DC Office of Tax and Revenue real property search" : `Find the ${esc(county)} assessor`}</a>${r.street ? copy : ""}</li>` : ""}
+          <li><a href="${esc(sos)}" target="_blank" rel="noopener">Find the ${esc(nm)} business entity search</a>${who ? `<br><span class="muted">for ${esc(who)}</span>` : ""}</li>
+        </ul></section>`;
+    }
     const a = assessorUrl(r.county);
     return `<section class="sec lookup"><h2>Look up ownership<small>blank in DCA's files</small></h2>
       <ul class="links">
@@ -702,6 +726,7 @@
   }
 
   function source(r) {
+    const full = (x) => x.data_depth && x.data_depth.startsWith("Full");
     if (r.state === "FL") {
       return `<section class="sec src"><h2>Source</h2><dl class="kv">
         ${r.source_url ? `<dt>Application</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">Application package (PDF)</a>, Florida Housing</dd>` : ""}
@@ -741,6 +766,16 @@
               : "Tax-exempt bond application, not found on Virginia Housing's current allocations list (it drops older properties, and recent rounds are still being processed), so shown as Applied"}${r.hotc_status ? `. State HOTC credits: ${esc(r.hotc_status.toLowerCase())} in the ${r.year} HOTC rankings` : ""}</dd>`}
         <dt>Coordinates</dt><dd>${esc(r.coord_source || "none")}</dd>
         <dt>Record depth</dt><dd>${esc(r.data_depth)}</dd>
+      </dl></section>`;
+    }
+    if (r.state !== "GA") {
+      const ag = AGENCY(r);
+      return `<section class="sec src"><h2>Source</h2><dl class="kv">
+        ${r.source_url ? `<dt>Source document</dt><dd><a href="${esc(r.source_url)}" target="_blank" rel="noopener">${full(r) ? "Application" : "Source file"}</a>, ${esc(ag)}</dd>` : ""}
+        <dt>Round</dt><dd>${esc(r.program || r.round || `${r.year} ${r.credit}`)}${r.pool ? `, ${esc(r.pool)}` : ""}</dd>
+        <dt>Status</dt><dd>${esc(r.status_source || "No results published for this round yet")}${r.status_note ? `. ${esc(r.status_note)}` : ""}</dd>
+        <dt>Coordinates</dt><dd>${esc(r.coord_source || "none")}${r.coord_approx ? " (approximate)" : ""}</dd>
+        <dt>Record depth</dt><dd>${esc(r.data_depth || "")}</dd>
       </dl></section>`;
     }
     const lists = (r.list_files || []).map((f) => f.replace(/_/g, " ").replace(/\.xlsx$/, "")).join("; ");

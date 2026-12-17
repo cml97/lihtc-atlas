@@ -31,7 +31,7 @@ window.Measures = (function () {
     { key: "acq_unit", label: "Acquisition per unit", get: (r) => per(acq(r), units(r)), fmt: "money", range: [1, 800000], note: "land and buildings" },
     { key: "devfee_pct", label: "Developer fee, share of TDC", get: (r) => per(r.developer_fee, r.tdc), fmt: "pct", range: [0.01, 0.3] },
     { key: "ddf_pct", label: "Deferred developer fee, share of fee", get: (r) => (ddf(r) && n(r.developer_fee) ? ddf(r) / n(r.developer_fee) : null), fmt: "pct", range: [0.001, 1.2] },
-    { key: "credits_unit", label: "Annual credits requested per unit", get: (r) => per(r.credits_requested, units(r)), fmt: "money", range: [500, 60000] },
+    { key: "credits_unit", label: "Annual credits requested per unit", get: (r) => (r.additional_credit ? null : per(r.credits_requested, units(r))), fmt: "money", range: [500, 60000] },  // Michigan's 2022 top-up rounds ask only for the extra credit
     { key: "price", label: "Federal credit price", get: (r) => (r.state === "GA" ? n(r.equity_price_federal) ?? n(r.equity_price) : n(r.equity_price)), fmt: "price", range: [0.5, 1.2], note: "equity per $1 of federal credit" },
     { key: "equity_share", label: "Federal credit equity, share of TDC", get: (r) => per(fedEquity(r), r.tdc), fmt: "pct", range: [0.05, 0.95] },
     { key: "debt_share", label: "Permanent debt, share of TDC", get: (r) => per(permDebt(r), r.tdc), fmt: "pct", range: [0.001, 0.95] ,

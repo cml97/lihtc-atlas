@@ -70,6 +70,12 @@
     take(/ (california|ca) /g, () => { out.state = "CA"; out.understood.push("California"); });
     take(/ (texas|tx) /g, () => { out.state = "TX"; out.understood.push("Texas"); });
     take(/ (florida|fl) /g, () => { out.state = "FL"; out.understood.push("Florida"); });
+    take(/ (michigan|mi) /g, () => { out.state = "MI"; out.understood.push("Michigan"); });
+    take(/ (indiana) /g, () => { out.state = "IN"; out.understood.push("Indiana"); });
+    take(/ (south carolina|sc) /g, () => { out.state = "SC"; out.understood.push("South Carolina"); });
+    take(/ (missouri|mo) /g, () => { out.state = "MO"; out.understood.push("Missouri"); });
+    take(/ (oregon) /g, () => { out.state = "OR"; out.understood.push("Oregon"); });
+    take(/ (washington dc|district of columbia|dc) /g, () => { out.state = "DC"; out.understood.push("District of Columbia"); });
     take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
     take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
     take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });
@@ -330,6 +336,29 @@
     let rows = filtered.slice();
     let inView = rows, noLoc = [];
     const mapOn = mapReady && $("#map").getBoundingClientRect().width > 0;  // hidden on small screens in list view
+    if (mapOn && national()) {  // zoomed out, no state picked: the states, not thousands of rows
+      const states = stateSummary();
+      $("#results-title").textContent = `${filtered.length.toLocaleString()} applications in ${states.length} states`;
+      const frag = document.createDocumentFragment();
+      const g = document.createElement("li");
+      g.className = "list-group";
+      g.textContent = "Pick a state, or zoom in, to see its applications";
+      frag.appendChild(g);
+      for (const s of states) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.className = "row state-row";
+        a.href = "#";
+        a.innerHTML = `<div><span class="row-name">${esc((CFG.states[s.state] || {}).name || s.state)}</span> <span class="row-place">${esc((CFG.states[s.state] || {}).agency || "")}</span></div>
+          <div class="row-meta"><span>${s.point_count.toLocaleString()} applications</span><span>${s.awarded.toLocaleString()} awarded</span>${s.pend ? `<span>${s.pend.toLocaleString()} applied or pending</span>` : ""}</div>`;
+        a.addEventListener("click", (e) => { e.preventDefault(); pickState(s.state); });
+        li.appendChild(a);
+        frag.appendChild(li);
+      }
+      list.innerHTML = "";
+      list.appendChild(frag);
+      return;
+    }
     if (mapOn) {  // the list always follows the map
       const b = map.getBounds();
       inView = rows.filter((r) => r.lat && b.contains([r.lon, r.lat]));
@@ -362,7 +391,14 @@
       li.appendChild(a);
       return li;
     };
-    inView.forEach((r) => frag.appendChild(mk(r)));
+    const MAX_ROWS = 300;  // a longer list costs more to draw than anyone scrolls
+    inView.slice(0, MAX_ROWS).forEach((r) => frag.appendChild(mk(r)));
+    if (inView.length > MAX_ROWS) {
+      const more = document.createElement("li");
+      more.className = "list-empty";
+      more.textContent = `First ${MAX_ROWS} of ${inView.length.toLocaleString()} shown. Zoom in or filter to see the rest; Download has all of them.`;
+      frag.appendChild(more);
+    }
     if (noLoc.length) {
       const g = document.createElement("li");
       g.className = "list-group";
@@ -374,6 +410,48 @@
     list.appendChild(frag);
   }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  // ---------- national view ----------
+  // Zoomed out with no state picked, the map shows one marker per state (its applications and their status mix)
+  // instead of thousands of points, and the list shows the states; picking a state, or zooming in, brings the points.
+  const NATIONAL_ZOOM = 6.2;
+  const national = () => S.state === "all" && mapReady && map.getZoom() < NATIONAL_ZOOM;
+  function stateSummary() {
+    const by = new Map();
+    for (const r of filtered) {
+      let s = by.get(r.state);
+      if (!s) by.set(r.state, (s = { state: r.state, point_count: 0, awarded: 0, notaw: 0, pend: 0, lats: [], lons: [] }));
+      s.point_count++;
+      if (r.status === "Awarded") s.awarded++; else if (r.status === "Not awarded" || r.status === "Withdrawn") s.notaw++; else s.pend++;
+      if (r.lat && !r.coord_approx) { s.lats.push(r.lat); s.lons.push(r.lon); }
+    }
+    const mid = (a) => { const v = a.slice().sort((x, y) => x - y); return v[Math.floor(v.length / 2)]; };
+    return [...by.values()].filter((s) => s.lats.length).map((s) => Object.assign(s, { lat: mid(s.lats), lon: mid(s.lons) }))
+      .sort((a, b) => b.point_count - a.point_count);
+  }
+  const stateMarkers = [];
+  function pickState(st) {
+    S.state = st;
+    apply();
+    const bb = dataBounds();
+    if (mapReady && bb) map.fitBounds(bb, { padding: 30, duration: 600 });
+  }
+  function renderNational() {
+    stateMarkers.forEach((m) => m.remove());
+    stateMarkers.length = 0;
+    const on = national();
+    if (mapReady) map.setLayoutProperty("points", "visibility", on ? "none" : "visible");
+    if (!on) return;
+    clearClusterMarkers();
+    for (const s of stateSummary()) {
+      const el = donut(s);
+      el.classList.add("state-marker");
+      el.insertAdjacentHTML("beforeend", `<span class="state-marker-label">${esc(s.state)}</span>`);
+      el.title = `${(CFG.states[s.state] || {}).name || s.state}: ${s.point_count.toLocaleString()} applications, ${s.awarded.toLocaleString()} awarded. Click to show them.`;
+      el.addEventListener("click", () => pickState(s.state));
+      stateMarkers.push(new maplibregl.Marker({ element: el }).setLngLat([s.lon, s.lat]).addTo(map));
+    }
+  }
 
   // ---------- map ----------
   function toGeoJSON(rows) {
@@ -444,9 +522,10 @@
       });
       map.on("mouseleave", "points", () => { map.getCanvas().style.cursor = ""; popup.remove(); highlightRow(null); });
       map.on("click", "points", (e) => { location.href = `property.html?id=${encodeURIComponent(e.features[0].properties.id)}`; });
-      map.on("render", updateClusterMarkers);
-      map.on("moveend", () => { renderList(); writeHash(); });
+      map.on("sourcedata", (e) => { if (e.sourceId === "apps" && e.isSourceLoaded) updateClusterMarkers(); });
+      map.on("moveend", () => { renderNational(); updateClusterMarkers(); renderList(); writeHash(); });
       mapReady = true;
+      renderNational();
       if (S.view) {
         const [lng, lat, z] = S.view.split(",").map(Number);
         if (!isNaN(lng) && !isNaN(lat) && !isNaN(z)) map.jumpTo({ center: [lng, lat], zoom: z });
@@ -460,7 +539,7 @@
   const DONUT = [["awarded", "#3b7f83"], ["notaw", "#9aa5b1"], ["pend", "#f29651"]];
   function donut(p) {
     const n = p.point_count;
-    const r = n >= 100 ? 24 : n >= 30 ? 20 : n >= 10 ? 17 : 14;
+    const r = n >= 1000 ? 30 : n >= 300 ? 27 : n >= 100 ? 24 : n >= 30 ? 20 : n >= 10 ? 17 : 14;
     const r0 = r - 4.5;
     const w = r * 2;
     let html = `<svg width="${w}" height="${w}" viewBox="0 0 ${w} ${w}" style="display:block">`;
@@ -473,7 +552,7 @@
       a = a1;
     }
     html += `<circle cx="${r}" cy="${r}" r="${r0}" fill="#fff"/>
-      <text x="${r}" y="${r}" dy="0.36em" text-anchor="middle" font-family="Figtree, Arial, sans-serif" font-size="${n >= 100 ? 12 : 11.5}" font-weight="600" fill="#081937">${n}</text></svg>`;
+      <text x="${r}" y="${r}" dy="0.36em" text-anchor="middle" font-family="Figtree, Arial, sans-serif" font-size="${n >= 1000 ? 12.5 : n >= 100 ? 12 : 11.5}" font-weight="600" fill="#081937">${n}</text></svg>`;
     const el = document.createElement("div");
     el.className = "cluster";
     el.innerHTML = html;
@@ -488,6 +567,7 @@
   }
   function updateClusterMarkers() {
     if (!map.getSource("apps") || !map.isSourceLoaded("apps")) return;
+    if (national()) { clearClusterMarkers(); return; }
     const seen = {};
     for (const f of map.querySourceFeatures("apps")) {
       const p = f.properties;
@@ -531,7 +611,7 @@
     filtered = DATA.filter((r) => matches(r));
     $("#count").textContent = `${filtered.length.toLocaleString()} of ${DATA.length.toLocaleString()} applications`;
     renderRail();
-    if (mapReady) { clearClusterMarkers(); map.getSource("apps").setData(toGeoJSON(filtered)); }
+    if (mapReady) { clearClusterMarkers(); map.getSource("apps").setData(toGeoJSON(filtered)); renderNational(); }
     renderList();
     writeHash();
   }
