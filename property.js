@@ -283,8 +283,14 @@
     state_4pct_credits: "Missouri state credits (with 4%)", housing_trust_fund: "Missouri Housing Trust Fund", home: "HOME", fund_balance: "MHDC Fund Balance",
     htf: "National Housing Trust Fund", mhdc_loan: "MHDC loan" };
   function publicFunding(r) {
-    const rows = [];  // [program, requested, awarded, note]
-    const add = (p, req, aw, note) => { if (req || aw) rows.push([p, req, aw, note]); };
+    const rows = [];  // [program, requested, awarded, note, source url]
+    const add = (p, req, aw, note, url) => { if (req || aw) rows.push([p, req, aw, note, url]); };
+    // soft-fund awards matched from the agencies' separate award lists (HOME, trust funds, state gap funds...):
+    // soft_funds: [{program, agency, requested, awarded, year, round, status, source, url, note}]
+    for (const f of r.soft_funds || []) {
+      add(f.program + (f.agency ? ` (${f.agency})` : ""), f.requested, f.awarded,
+        [f.round || f.year, f.status, f.note, f.source].filter(Boolean).join(", "), f.url);
+    }
     if (r.state === "FL") {
       add("SAIL (State Apartment Incentive Loan)", r.sail_request, null, "Florida Housing");
       add("ELI (extremely low income) loan", r.eli_request, null, "Florida Housing");
@@ -325,7 +331,7 @@
     const hasReq = rows.some((x) => x[1]), hasAw = rows.some((x) => x[2]);
     return `<section class="sec"><h2>Public funding<small>beyond the federal credits, as published</small></h2>
       <table class="t"><thead><tr><th>Program</th>${hasReq ? '<th class="n">Requested</th>' : ""}${hasAw ? '<th class="n">Awarded or approved</th>' : ""}<th>Note</th></tr></thead><tbody>${
-        rows.map(([p, req, aw, note]) => `<tr><td>${esc(p)}</td>${hasReq ? `<td class="n">${cell(req)}</td>` : ""}${hasAw ? `<td class="n">${cell(aw)}</td>` : ""}<td class="muted">${esc(note || "")}</td></tr>`).join("")
+        rows.map(([p, req, aw, note, url]) => `<tr><td>${esc(p)}</td>${hasReq ? `<td class="n">${cell(req)}</td>` : ""}${hasAw ? `<td class="n">${cell(aw)}</td>` : ""}<td class="muted">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(note || "source")}</a>` : esc(note || "")}</td></tr>`).join("")
       }</tbody></table></section>`;
   }
 
