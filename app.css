@@ -162,7 +162,11 @@ body.atlas .top, body.atlas .filters { flex: none; }
 .exp-key { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .exp-key span { display: inline-flex; align-items: center; gap: 4px; }
 .exp-dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #6c4f9c; background: #fff; box-sizing: border-box; }
-.exp-dot.is-re { background: #6c4f9c; }
+.exp-dot.is-30 { border-color: #b2456e; }
+.exp-dot.is-re { background: #6c4f9c; border-color: #6c4f9c; }
+.exp-key [hidden] { display: none; }
+.exp-only { display: flex; align-items: center; gap: 6px; color: var(--ink); cursor: pointer; }
+.exp-only input { margin: 0; accent-color: #6c4f9c; }
 .exp-fine { color: var(--ink-3); font-size: 11px; }
 .segmented .n { font-size: 12px; color: var(--ink-3); display: inline-block; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 .segmented button.is-on .n { color: rgba(255,255,255,0.75); }

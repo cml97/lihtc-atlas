@@ -7,7 +7,7 @@
   const DEPTH = [["full", "Full application"], ["list", "List or rankings only"]];
 
   const S = { state: "all", credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(),
-              counties: new Set(), cities: new Set(), developers: new Set(), depth: new Set(), s8: new Set(), q: "", sort: "year" };
+              counties: new Set(), cities: new Set(), exp: new Set(), developers: new Set(), depth: new Set(), s8: new Set(), q: "", sort: "year" };
   // county value -> "Fulton County, GA" (values stay as the agencies write them, so old links keep working)
   const CLABEL = new Map();
   const countyLabel = (c) => CLABEL.get(c) || c;
@@ -33,8 +33,9 @@
     S.q = p.get("q") || "";
     S.sort = p.get("sort") || "year";
     S.view = p.get("view");
-    S.exp = ["15", "30"].includes(p.get("exp")) ? p.get("exp") : "";
+    S.exp = new Set((p.get("exp") || "").split("|").filter((v) => v === "15" || v === "30"));
     S.expWin = p.get("expwin") || "";
+    S.expOnly = p.get("exponly") === "1";
   }
   function writeHash() {
     const p = new URLSearchParams();
@@ -51,7 +52,11 @@
     if (S.developers.size) p.set("dev", [...S.developers].join("|"));
     if (S.q) p.set("q", S.q);
     if (S.sort !== "year") p.set("sort", S.sort);
-    if (S.exp) { p.set("exp", S.exp); if (S.expWin) p.set("expwin", S.expWin); }
+    if (S.exp.size) {
+      p.set("exp", [...S.exp].sort().join("|"));
+      if (S.expWin) p.set("expwin", S.expWin);
+      if (S.expOnly) p.set("exponly", "1");
+    }
     if (mapReady) {
       const c = map.getCenter();
       p.set("view", `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(2)}`);
@@ -546,8 +551,8 @@
     stateMarkers.forEach((m) => m.remove());
     stateMarkers.length = 0;
     const on = national();
-    if (mapReady) map.setLayoutProperty("points", "visibility", on ? "none" : "visible");
-    if (!on) return;
+    if (mapReady) map.setLayoutProperty("points", "visibility", on || appsHidden() ? "none" : "visible");
+    if (!on || appsHidden()) return;
     clearClusterMarkers();
     for (const s of stateSummary()) {
       const el = donut(s, true);
@@ -568,6 +573,7 @@
                        [THIS_YEAR + 6, THIS_YEAR + 9]];
   const winKey = (w) => `${w[0]}-${w[1]}`;
   let EXP = null, expLoading = null, expBox = null;
+  const EXP_15 = "#6c4f9c", EXP_30 = "#b2456e";
   function expWindow() { return EXP_WINDOWS.find((w) => winKey(w) === S.expWin) || EXP_WINDOWS[1]; }
   function loadExpiring() {
     if (EXP || expLoading) return expLoading;
@@ -582,29 +588,46 @@
     }).catch((err) => { expLoading = null; if (expBox) expBox.querySelector(".exp-note").textContent = "Could not load: " + err.message; });
     return expLoading;
   }
-  function expRows() {
-    if (!EXP || !S.exp) return [];
-    const [lo, hi] = expWindow(), add = Number(S.exp);
-    return EXP.filter((e) => e.pis + add >= lo && e.pis + add <= hi && (S.state === "all" || e.state === S.state) &&
-      (!S.cities.size || S.cities.has(e._city)));
+  // which of the chosen milestones (15, 30) a property reaches inside the window
+  function expHits(e) {
+    const [lo, hi] = expWindow();
+    return [...S.exp].filter((m) => e.pis + Number(m) >= lo && e.pis + Number(m) <= hi);
   }
+  function expRows() {
+    if (!EXP || !S.exp.size) return [];
+    return EXP.filter((e) => (S.state === "all" || e.state === S.state) && (!S.cities.size || S.cities.has(e._city)) &&
+      expHits(e).length);
+  }
+  // "Only these properties": applications, their groups and the state markers step aside
+  const appsHidden = () => S.exp.size > 0 && S.expOnly;
   function renderExpiring() {
     if (!expBox) return;
-    expBox.querySelectorAll(".exp-kind button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.exp));
+    expBox.querySelectorAll(".exp-kind button").forEach((b) => b.classList.toggle("is-on", S.exp.has(b.dataset.v)));
     const sel = expBox.querySelector("select");
     sel.value = winKey(expWindow());
-    expBox.querySelector(".exp-more").hidden = !S.exp;
+    expBox.querySelector(".exp-more").hidden = !S.exp.size;
+    expBox.querySelector(".exp-only input").checked = !!S.expOnly;
+    expBox.querySelectorAll(".exp-key [data-k]").forEach((el) => { el.hidden = !S.exp.has(el.dataset.k); });
     if (!map || !map.getSource("exp")) return;
-    if (S.exp && !EXP) { expBox.querySelector(".exp-note").textContent = "Loading HUD properties…"; loadExpiring(); }
+    if (mapReady) { renderNational(); updateClusterMarkers(); }
+    if (S.exp.size && !EXP) { expBox.querySelector(".exp-note").textContent = "Loading HUD properties…"; loadExpiring(); }
     const rows = expRows();
     map.getSource("exp").setData({ type: "FeatureCollection", features: rows.map((e) => ({
       type: "Feature", geometry: { type: "Point", coordinates: [e.lon, e.lat] },
-      properties: { hud: e.hud_id, re: e.reapplied ? 1 : 0 } })) });
-    if (S.exp && EXP) {
-      const units = rows.reduce((t, e) => t + (e.units || 0), 0), re = rows.filter((e) => e.reapplied).length;
-      expBox.querySelector(".exp-note").innerHTML = `${rows.length.toLocaleString()} properties, ${units.toLocaleString()} units` +
-        (re ? `<br>${re.toLocaleString()} already applied for new credits` : "");
-    }
+      properties: { hud: e.hud_id, re: e.reapplied ? 1 : 0, k: expHits(e)[0] } })) });
+    expShown = rows;
+    expCount();
+  }
+  // The count follows the map: properties inside the current view (and the filters)
+  let expShown = [];
+  function expCount() {
+    if (!expBox || !S.exp.size || !EXP || !mapReady) return;
+    const b = map.getBounds();
+    const rows = expShown.filter((e) => b.contains([e.lon, e.lat]));
+    const units = rows.reduce((t, e) => t + (e.units || 0), 0), re = rows.filter((e) => e.reapplied).length;
+    const by = S.exp.size > 1 ? ["15", "30"].map((m) => `Year ${m}: ${rows.filter((e) => expHits(e).includes(m)).length.toLocaleString()}`).join(", ") + "<br>" : "";
+    expBox.querySelector(".exp-note").innerHTML = `${rows.length.toLocaleString()} properties on the map, ${units.toLocaleString()} units<br>` + by +
+      (re ? `${re.toLocaleString()} already applied for new credits` : "");
   }
   function addExpiringControl() {
     map.addSource("exp", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
@@ -612,8 +635,8 @@
       id: "exp-points", type: "circle", source: "exp",
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2.6, 8, 4.5, 12, 7],
-        "circle-color": ["case", ["==", ["get", "re"], 1], "#6c4f9c", "#ffffff"],
-        "circle-stroke-color": "#6c4f9c",
+        "circle-color": ["case", ["==", ["get", "re"], 1], ["match", ["get", "k"], "30", EXP_30, EXP_15], "#ffffff"],
+        "circle-stroke-color": ["match", ["get", "k"], "30", EXP_30, EXP_15],
         "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2],
       },
     }, "points");
@@ -626,15 +649,18 @@
         <label class="exp-row">In <select aria-label="Years">${EXP_WINDOWS.map((w) =>
           `<option value="${winKey(w)}">${w[0]}–${w[1]}${w[2] ? " (passed)" : ""}</option>`).join("")}</select></label>
         <div class="exp-note"></div>
-        <div class="exp-key"><span><i class="exp-dot"></i>HUD LIHTC property</span><span><i class="exp-dot is-re"></i>Already applied again</span></div>
+        <label class="exp-only"><input type="checkbox"> Show only these properties</label>
+        <div class="exp-key"><span data-k="15"><i class="exp-dot"></i>Year 15</span><span data-k="30"><i class="exp-dot is-30"></i>Year 30</span>
+          <span><i class="exp-dot is-re"></i>Filled: already applied again</span></div>
         <div class="exp-fine">Estimated from HUD's placed-in-service year. Many states require more than 30 years of affordability.</div>
       </div>`;
     expBox.querySelector(".exp-kind").addEventListener("click", (e) => {
       const b = e.target.closest("button");
       if (!b) return;
-      S.exp = S.exp === b.dataset.v ? "" : b.dataset.v;
+      S.exp.has(b.dataset.v) ? S.exp.delete(b.dataset.v) : S.exp.add(b.dataset.v);
       renderExpiring(); writeHash();
     });
+    expBox.querySelector(".exp-only input").addEventListener("change", (e) => { S.expOnly = e.target.checked; renderExpiring(); writeHash(); });
     expBox.querySelector("select").addEventListener("change", (e) => { S.expWin = e.target.value; renderExpiring(); writeHash(); });
     map.addControl({ onAdd: () => expBox, onRemove: () => expBox.remove() }, "top-left");
 
@@ -652,7 +678,7 @@
         `<div class="pop-name">${esc(title(e.name || "LIHTC property"))}</div>` +
         `<div class="pop-meta">${esc(title(e.address || ""))}${e.city ? ", " + esc(title(e.city)) : ""}, ${e.state}<br>` +
         `Placed in service ${e.pis}${e.units ? `, ${e.units} units` : ""}${e.bond ? ", bond financed" : ""}<br>` +
-        `<b>Year 15 ≈ ${e.pis + 15}</b>, Year 30 ≈ ${e.pis + 30}` +
+        ["15", "30"].map((m) => expHits(e).includes(m) ? `<b>Year ${m} ≈ ${e.pis + Number(m)}</b>` : `Year ${m} ≈ ${e.pis + Number(m)}`).join(", ") +
         (re ? `<br>Applied for new credits: ${esc(re[0])}. Click to open.` : e.apps.length ? "<br>Click for its application." : "") +
         `</div>`).addTo(map);
     });
@@ -746,7 +772,7 @@
         if (S.state !== "all" && usZoom && map.getZoom() < usZoom - 0.4) {
           rememberFilters(); S.state = "all"; apply(); map.fitBounds(CFG.bounds, { padding: 20, duration: 600 }); return;
         }
-        renderNational(); updateClusterMarkers(); renderList(); writeHash();
+        renderNational(); updateClusterMarkers(); renderList(); expCount(); writeHash();
       });
       mapReady = true;
       renderNational();
@@ -793,7 +819,7 @@
   }
   function updateClusterMarkers() {
     if (!map.getSource("apps") || !map.isSourceLoaded("apps")) return;
-    if (national()) { clearClusterMarkers(); return; }
+    if (national() || appsHidden()) { clearClusterMarkers(); return; }
     const seen = {};
     for (const f of map.querySourceFeatures("apps")) {
       const p = f.properties;
