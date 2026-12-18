@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<link rel="stylesheet" href="app.css?v=20261217d">
+<link rel="stylesheet" href="app.css?v=20261218b">
 </head>
 <body class="atlas">
 
@@ -41,6 +41,20 @@
     <span class="flabel">State</span>
     <div id="state"></div>
   </div>
+  <div class="fgroup"><label class="flabel" for="f-city">City</label>
+    <div class="county-box">
+      <div id="city-chips" class="chips"></div>
+      <input id="f-city" type="text" placeholder="Type a city" autocomplete="off" aria-autocomplete="list" aria-controls="city-menu">
+      <div id="city-menu" class="menu" role="listbox" hidden></div>
+    </div>
+  </div>
+  <div class="fgroup"><label class="flabel" for="f-county">County</label>
+    <div class="county-box" id="county-box">
+      <div id="county-chips" class="chips"></div>
+      <input id="f-county" type="text" placeholder="Type a county" autocomplete="off" aria-autocomplete="list" aria-controls="county-menu">
+      <div id="county-menu" class="menu" role="listbox" hidden></div>
+    </div>
+  </div>
   <div class="fgroup">
     <span class="flabel">Credit</span>
     <div class="segmented" id="credit" role="group" aria-label="Credit type">
@@ -54,13 +68,6 @@
   <div class="fgroup"><span class="flabel">Year</span><div id="f-year" class="chips"></div></div>
   <div class="fgroup"><span class="flabel">Tenancy</span><div id="f-tenancy" class="chips"></div></div>
   <div class="fgroup"><span class="flabel">Construction</span><div id="f-construction" class="chips"></div></div>
-  <div class="fgroup"><label class="flabel" for="f-county">County</label>
-    <div class="county-box" id="county-box">
-      <div id="county-chips" class="chips"></div>
-      <input id="f-county" type="text" placeholder="Type a county" autocomplete="off" aria-autocomplete="list" aria-controls="county-menu">
-      <div id="county-menu" class="menu" role="listbox" hidden></div>
-    </div>
-  </div>
   <div class="fgroup"><label class="flabel" for="f-dev">Developer</label>
     <div class="county-box">
       <div id="dev-chips" class="chips"></div>
@@ -105,9 +112,9 @@
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="config.js?v=20261217d"></script>
-<script src="auth.js?v=20261217d"></script>
-<script src="measures.js?v=20261217d"></script>
-<script src="app.js?v=20261217d"></script>
+<script src="config.js?v=20261218b"></script>
+<script src="auth.js?v=20261218b"></script>
+<script src="measures.js?v=20261218b"></script>
+<script src="app.js?v=20261218b"></script>
 </body>
 </html>

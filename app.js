@@ -7,7 +7,7 @@
   const DEPTH = [["full", "Full application"], ["list", "List or rankings only"]];
 
   const S = { state: "all", credit: "all", status: new Set(), year: new Set(), tenancy: new Set(), construction: new Set(),
-              counties: new Set(), developers: new Set(), depth: new Set(), s8: new Set(), q: "", sort: "year" };
+              counties: new Set(), cities: new Set(), developers: new Set(), depth: new Set(), s8: new Set(), q: "", sort: "year" };
   // county value -> "Fulton County, GA" (values stay as the agencies write them, so old links keep working)
   const CLABEL = new Map();
   const countyLabel = (c) => CLABEL.get(c) || c;
@@ -28,6 +28,7 @@
     S.depth = new Set((p.get("depth") || "").split("|").filter(Boolean));
     S.s8 = new Set((p.get("s8") || "").split("|").filter(Boolean));
     S.counties = new Set((p.get("county") || "").split("|").filter(Boolean));
+    S.cities = new Set((p.get("city") || "").split("|").filter(Boolean));
     S.developers = new Set((p.get("dev") || "").split("|").filter(Boolean));
     S.q = p.get("q") || "";
     S.sort = p.get("sort") || "year";
@@ -44,6 +45,7 @@
     if (S.depth.size) p.set("depth", [...S.depth].join("|"));
     if (S.s8.size) p.set("s8", [...S.s8].join("|"));
     if (S.counties.size) p.set("county", [...S.counties].join("|"));
+    if (S.cities.size) p.set("city", [...S.cities].join("|"));
     if (S.developers.size) p.set("dev", [...S.developers].join("|"));
     if (S.q) p.set("q", S.q);
     if (S.sort !== "year") p.set("sort", S.sort);
@@ -72,7 +74,7 @@
     if (S.sort !== "year") p.set("sort", S.sort);
     history.replaceState(null, "", "#" + p.toString());
     readHash();
-    $("#q").value = S.q; $("#f-county").value = ""; $("#f-dev").value = "";
+    $("#q").value = S.q; $("#f-county").value = ""; $("#f-city").value = ""; $("#f-dev").value = "";
     apply();
     const bb = dataBounds();
     if (mapReady && bb) map.fitBounds(bb, { padding: 30, duration: 600 });
@@ -169,6 +171,7 @@
     if (skip !== "depth" && S.depth.size && !S.depth.has(depthOf(r))) return false;
     if (skip !== "s8" && S.s8.size && !((S.s8.has("hap") && r.section8) || (S.s8.has("pbra") && r.pbra_claimed))) return false;
     if (skip !== "county" && S.counties.size && !S.counties.has(r.county)) return false;
+    if (skip !== "city" && S.cities.size && !S.cities.has(r._city)) return false;
     if (skip !== "developer" && S.developers.size && !S.developers.has(r._devkey)) return false;
     if (skip !== "q" && S.q && !matchesQ(r)) return false;
     return true;
@@ -268,6 +271,57 @@
     $("#f-county").value = "";
     $("#county-menu").hidden = true;
     apply();
+    fitToData();
+  }
+  // City: the same control. A city is "name|ST" in lower case (so Portland, OR and Portland, ME stay apart and
+  // "ATLANTA" matches "Atlanta"); scattered-site records listing several towns are one entry as the agency wrote it.
+  const CITYLABEL = new Map();
+  const cityLabel = (c) => CITYLABEL.get(c) || c;
+  function cityCounts() {
+    const counts = new Map();
+    for (const r of DATA) if (r._city && matches(r, "city")) counts.set(r._city, (counts.get(r._city) || 0) + 1);
+    return counts;
+  }
+  function renderCity() {
+    const box = $("#city-chips");
+    box.innerHTML = "";
+    for (const c of [...S.cities].sort()) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "chip is-on";
+      b.innerHTML = `${esc(cityLabel(c))} <span class="x" aria-label="Remove">×</span>`;
+      b.addEventListener("click", () => { S.cities.delete(c); apply(); });
+      box.appendChild(b);
+    }
+    $("#f-city").placeholder = S.cities.size ? "Add a city" : "Type a city";
+  }
+  function cityMenu(term) {
+    const menu = $("#city-menu");
+    const counts = cityCounts();
+    const t = term.trim().toLowerCase();
+    // with a term, every matching city; without one, the busiest cities under the other filters
+    const pool = t ? [...CITYLABEL.keys()] : [...counts.keys()];
+    const hits = pool.filter((c) => !S.cities.has(c) && (!t || c.startsWith(t) || c.includes(" " + t)))
+      .sort((a, b) => ((counts.get(b) || 0) - (counts.get(a) || 0)) || a.localeCompare(b)).slice(0, 10);
+    menu.innerHTML = "";
+    if (!hits.length) { menu.hidden = true; return; }
+    hits.forEach((c, i) => {
+      const d = document.createElement("div");
+      d.className = "menu-item" + (i === 0 ? " is-first" : "");
+      d.setAttribute("role", "option");
+      d.dataset.value = c;
+      d.innerHTML = `<span>${esc(cityLabel(c))}</span><span class="n">${(counts.get(c) || 0).toLocaleString()}</span>`;
+      d.addEventListener("mousedown", (e) => { e.preventDefault(); pickCity(c); });
+      menu.appendChild(d);
+    });
+    menu.hidden = false;
+  }
+  function pickCity(c) {
+    S.cities.add(c);
+    $("#f-city").value = "";
+    $("#city-menu").hidden = true;
+    apply();
+    fitToData();
   }
   // Developer: same control, over normalised developer names
   function renderDeveloper() {
@@ -339,11 +393,12 @@
       s8el.appendChild(b);
     }
     renderCounty();
+    renderCity();
     renderDeveloper();
     $("#sort").value = S.sort;
     if ($("#q").value !== S.q) $("#q").value = S.q;
     const active = S.state !== "all" || S.credit !== "all" || S.status.size || S.year.size || S.tenancy.size || S.construction.size ||
-      S.depth.size || S.s8.size || S.counties.size || S.developers.size || S.q;
+      S.depth.size || S.s8.size || S.counties.size || S.cities.size || S.developers.size || S.q;
     $("#clear").classList.toggle("is-active", !!active);
   }
 
@@ -514,6 +569,10 @@
     };
   }
   // Bounds of the located applications that pass the filters (falls back to every located one)
+  function fitToData() {
+    const bb = dataBounds();
+    if (mapReady && bb) map.fitBounds(bb, { padding: 40, maxZoom: 12, duration: 600 });
+  }
   function dataBounds() {
     const pts = (filtered.length ? filtered : DATA).filter((r) => r.lat && r.lon && !r.coord_approx);
     if (!pts.length) return null;
@@ -697,6 +756,15 @@
       if (e.key === "Escape") { $("#county-menu").hidden = true; ci.blur(); }
       if (e.key === "Backspace" && !ci.value && S.counties.size) { S.counties.delete([...S.counties].sort().pop()); apply(); }
     });
+    const ti = $("#f-city");
+    ti.addEventListener("input", () => cityMenu(ti.value));
+    ti.addEventListener("focus", () => cityMenu(ti.value));
+    ti.addEventListener("blur", () => setTimeout(() => { $("#city-menu").hidden = true; }, 120));
+    ti.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { const first = $("#city-menu .menu-item.is-first"); if (first && !$("#city-menu").hidden) { e.preventDefault(); pickCity(first.dataset.value); } }
+      if (e.key === "Escape") { $("#city-menu").hidden = true; ti.blur(); }
+      if (e.key === "Backspace" && !ti.value && S.cities.size) { S.cities.delete([...S.cities].sort().pop()); apply(); }
+    });
     const di = $("#f-dev");
     di.addEventListener("input", () => devMenu(di.value));
     di.addEventListener("focus", () => devMenu(di.value));
@@ -717,7 +785,7 @@
     $("#clear").addEventListener("click", () => {
       rememberFilters();
       S.state = "all"; S.credit = "all"; S.status.clear(); S.year.clear(); S.tenancy.clear(); S.construction.clear(); S.depth.clear(); S.s8.clear();
-      S.counties.clear(); S.developers.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = ""; $("#f-dev").value = "";
+      S.counties.clear(); S.cities.clear(); S.developers.clear(); S.q = ""; $("#q").value = ""; $("#f-county").value = ""; $("#f-city").value = ""; $("#f-dev").value = "";
       apply();
     });
     $("#sort").addEventListener("change", (e) => { S.sort = e.target.value; renderList(); writeHash(); });
@@ -751,6 +819,14 @@
       for (const r of DATA) {
         r._blob = searchBlob(r); r._devkey = Atlas.devKey(Atlas.developerOf(r));
         if (r.county && !CLABEL.has(r.county)) CLABEL.set(r.county, `${Atlas.placeName(r)}, ${r.state}`);
+        const city = String(r.city || "").replace(/\s+/g, " ").trim();
+        r._city = city ? `${city.toLowerCase()}|${r.state}` : "";
+        if (r._city) {
+          // label: the agency's spelling, title-cased when it was written in capitals
+          const nice = city === city.toUpperCase() ? city.toLowerCase().replace(/\b[a-z]/g, (m) => m.toUpperCase()) : city;
+          const had = CITYLABEL.get(r._city);
+          if (!had || (had === had.toUpperCase() && nice !== nice.toUpperCase())) CITYLABEL.set(r._city, `${nice}, ${r.state}`);
+        }
       }
       DEVS = Atlas.developers(DATA);
       COUNTIES = [...new Set(DATA.map((r) => r.county).filter(Boolean))].sort((a, b) => b.length - a.length);
