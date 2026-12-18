@@ -33,6 +33,8 @@
     S.q = p.get("q") || "";
     S.sort = p.get("sort") || "year";
     S.view = p.get("view");
+    S.exp = ["15", "30"].includes(p.get("exp")) ? p.get("exp") : "";
+    S.expWin = p.get("expwin") || "";
   }
   function writeHash() {
     const p = new URLSearchParams();
@@ -49,6 +51,7 @@
     if (S.developers.size) p.set("dev", [...S.developers].join("|"));
     if (S.q) p.set("q", S.q);
     if (S.sort !== "year") p.set("sort", S.sort);
+    if (S.exp) { p.set("exp", S.exp); if (S.expWin) p.set("expwin", S.expWin); }
     if (mapReady) {
       const c = map.getCenter();
       p.set("view", `${c.lng.toFixed(4)},${c.lat.toFixed(4)},${map.getZoom().toFixed(2)}`);
@@ -556,6 +559,112 @@
     }
   }
 
+  // ---------- Year 15 / Year 30 layer ----------
+  // LIHTC properties from HUD's database whose Year 15 (end of the compliance period) or Year 30 (federal minimum
+  // extended use) falls in a window: where the next deals could come from. Years are estimated from HUD's
+  // placed-in-service year (data/expiring.json, tools/expiring.py). Follows the State and City filters only.
+  const THIS_YEAR = new Date().getFullYear();
+  const EXP_WINDOWS = [[THIS_YEAR - 3, THIS_YEAR - 1, "passed"], [THIS_YEAR, THIS_YEAR + 2], [THIS_YEAR + 3, THIS_YEAR + 5],
+                       [THIS_YEAR + 6, THIS_YEAR + 9]];
+  const winKey = (w) => `${w[0]}-${w[1]}`;
+  let EXP = null, expLoading = null, expBox = null;
+  function expWindow() { return EXP_WINDOWS.find((w) => winKey(w) === S.expWin) || EXP_WINDOWS[1]; }
+  function loadExpiring() {
+    if (EXP || expLoading) return expLoading;
+    expLoading = Atlas.fetchData("expiring.json").then((d) => {
+      const F = d.fields;
+      EXP = d.rows.map((a) => Object.fromEntries(F.map((f, i) => [f, a[i]])));
+      for (const e of EXP) {
+        e._city = e.city ? `${e.city.toLowerCase().replace(/\s+/g, " ")}|${e.state}` : "";
+        e.reapplied = e.apps.some((l) => l[1] === "r");
+      }
+      renderExpiring();
+    }).catch((err) => { expLoading = null; if (expBox) expBox.querySelector(".exp-note").textContent = "Could not load: " + err.message; });
+    return expLoading;
+  }
+  function expRows() {
+    if (!EXP || !S.exp) return [];
+    const [lo, hi] = expWindow(), add = Number(S.exp);
+    return EXP.filter((e) => e.pis + add >= lo && e.pis + add <= hi && (S.state === "all" || e.state === S.state) &&
+      (!S.cities.size || S.cities.has(e._city)));
+  }
+  function renderExpiring() {
+    if (!expBox) return;
+    expBox.querySelectorAll(".exp-kind button").forEach((b) => b.classList.toggle("is-on", b.dataset.v === S.exp));
+    const sel = expBox.querySelector("select");
+    sel.value = winKey(expWindow());
+    expBox.querySelector(".exp-more").hidden = !S.exp;
+    if (!map || !map.getSource("exp")) return;
+    if (S.exp && !EXP) { expBox.querySelector(".exp-note").textContent = "Loading HUD properties…"; loadExpiring(); }
+    const rows = expRows();
+    map.getSource("exp").setData({ type: "FeatureCollection", features: rows.map((e) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [e.lon, e.lat] },
+      properties: { hud: e.hud_id, re: e.reapplied ? 1 : 0 } })) });
+    if (S.exp && EXP) {
+      const units = rows.reduce((t, e) => t + (e.units || 0), 0), re = rows.filter((e) => e.reapplied).length;
+      expBox.querySelector(".exp-note").innerHTML = `${rows.length.toLocaleString()} properties, ${units.toLocaleString()} units` +
+        (re ? `<br>${re.toLocaleString()} already applied for new credits` : "");
+    }
+  }
+  function addExpiringControl() {
+    map.addSource("exp", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    map.addLayer({
+      id: "exp-points", type: "circle", source: "exp",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 2.6, 8, 4.5, 12, 7],
+        "circle-color": ["case", ["==", ["get", "re"], 1], "#6c4f9c", "#ffffff"],
+        "circle-stroke-color": "#6c4f9c",
+        "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 10, 2],
+      },
+    }, "points");
+    expBox = document.createElement("div");
+    expBox.className = "maplibregl-ctrl exp-ctrl";
+    expBox.innerHTML = `<div class="exp-kind" role="group" aria-label="Show properties reaching Year 15 or Year 30">
+        <button type="button" data-v="15" title="End of the 15-year compliance period: investor exit, sale or resyndication">Year 15</button>
+        <button type="button" data-v="30" title="End of the 30-year federal minimum extended-use period">Year 30</button></div>
+      <div class="exp-more" hidden>
+        <label class="exp-row">In <select aria-label="Years">${EXP_WINDOWS.map((w) =>
+          `<option value="${winKey(w)}">${w[0]}–${w[1]}${w[2] ? " (passed)" : ""}</option>`).join("")}</select></label>
+        <div class="exp-note"></div>
+        <div class="exp-key"><span><i class="exp-dot"></i>HUD LIHTC property</span><span><i class="exp-dot is-re"></i>Already applied again</span></div>
+        <div class="exp-fine">Estimated from HUD's placed-in-service year. Many states require more than 30 years of affordability.</div>
+      </div>`;
+    expBox.querySelector(".exp-kind").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      S.exp = S.exp === b.dataset.v ? "" : b.dataset.v;
+      renderExpiring(); writeHash();
+    });
+    expBox.querySelector("select").addEventListener("change", (e) => { S.expWin = e.target.value; renderExpiring(); writeHash(); });
+    map.addControl({ onAdd: () => expBox, onRemove: () => expBox.remove() }, "top-left");
+
+    const expPop = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8, maxWidth: "280px" });
+    const byHud = () => new Map((EXP || []).map((e) => [e.hud_id, e]));
+    let HUDIX = null;
+    map.on("mouseenter", "exp-points", (ev) => {
+      if (!HUDIX || HUDIX.size !== (EXP || []).length) HUDIX = byHud();
+      const e = HUDIX.get(ev.features[0].properties.hud);
+      if (!e) return;
+      map.getCanvas().style.cursor = e.apps.length ? "pointer" : "";
+      const title = (t) => t.toLowerCase().replace(/\b[a-z]/g, (m) => m.toUpperCase());
+      const re = e.apps.find((l) => l[1] === "r");
+      expPop.setLngLat(ev.features[0].geometry.coordinates).setHTML(
+        `<div class="pop-name">${esc(title(e.name || "LIHTC property"))}</div>` +
+        `<div class="pop-meta">${esc(title(e.address || ""))}${e.city ? ", " + esc(title(e.city)) : ""}, ${e.state}<br>` +
+        `Placed in service ${e.pis}${e.units ? `, ${e.units} units` : ""}${e.bond ? ", bond financed" : ""}<br>` +
+        `<b>Year 15 ≈ ${e.pis + 15}</b>, Year 30 ≈ ${e.pis + 30}` +
+        (re ? `<br>Applied for new credits: ${esc(re[0])}. Click to open.` : e.apps.length ? "<br>Click for its application." : "") +
+        `</div>`).addTo(map);
+    });
+    map.on("mouseleave", "exp-points", () => { map.getCanvas().style.cursor = ""; expPop.remove(); });
+    map.on("click", "exp-points", (ev) => {
+      if (!HUDIX) HUDIX = byHud();
+      const e = HUDIX.get(ev.features[0].properties.hud);
+      if (e && e.apps.length) location.href = `property.html?id=${encodeURIComponent(e.apps[0][0])}`;
+    });
+    renderExpiring();
+  }
+
   // ---------- map ----------
   function toGeoJSON(rows) {
     return {
@@ -618,6 +727,7 @@
         id: "hot", type: "circle", source: "apps", filter: ["==", ["get", "id"], ""],
         paint: { "circle-radius": 11, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#081937", "circle-stroke-width": 2 },
       });
+      addExpiringControl();
       popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, maxWidth: "260px" });
       map.on("mouseenter", "points", (e) => {
         map.getCanvas().style.cursor = "pointer";
@@ -727,7 +837,7 @@
     filtered = DATA.filter((r) => matches(r));
     $("#count").textContent = `${filtered.length.toLocaleString()} of ${DATA.length.toLocaleString()} applications`;
     renderRail();
-    if (mapReady) { clearClusterMarkers(); map.getSource("apps").setData(toGeoJSON(filtered)); renderNational(); }
+    if (mapReady) { clearClusterMarkers(); map.getSource("apps").setData(toGeoJSON(filtered)); renderNational(); renderExpiring(); }
     renderList();
     writeHash();
   }

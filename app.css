@@ -145,6 +145,25 @@ body.atlas .top, body.atlas .filters { flex: none; }
 .sat-toggle button + button { border-left: 1px solid var(--line-strong); }
 .sat-toggle button:hover { background: var(--panel-2); }
 .sat-toggle button.is-on { background: var(--accent); color: #fff; }
+.exp-ctrl { clear: both; margin-top: 8px !important; background: #fff; border-radius: 4px; box-shadow: 0 0 0 1px rgba(8, 25, 55, 0.18);
+  font: 500 12px/1.35 Figtree, Arial, sans-serif; color: var(--ink-2); max-width: 230px; }
+.exp-kind { display: flex; }
+.exp-kind button { flex: 1; border: 0; background: #fff; font: inherit; color: var(--ink-2); padding: 6px 9px; cursor: pointer; white-space: nowrap; }
+.exp-kind button:first-child { border-radius: 4px 0 0 4px; }
+.exp-kind button:last-child { border-radius: 0 4px 4px 0; }
+.exp-kind button + button { border-left: 1px solid var(--line-strong); }
+.exp-kind button:hover { background: var(--panel-2); }
+.exp-kind button.is-on, .maplibregl-ctrl .exp-kind button.is-on:hover { background: #6c4f9c; color: #fff; }
+.exp-more { border-top: 1px solid var(--line); padding: 7px 9px 8px; display: grid; gap: 5px; }
+.exp-more[hidden] { display: none; }
+.exp-row { display: flex; align-items: center; gap: 6px; }
+.exp-row select { font: inherit; padding: 2px 4px; border: 1px solid var(--line-strong); border-radius: 3px; background: #fff; color: var(--ink); }
+.exp-note { color: var(--ink); }
+.exp-key { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.exp-key span { display: inline-flex; align-items: center; gap: 4px; }
+.exp-dot { width: 9px; height: 9px; border-radius: 50%; border: 2px solid #6c4f9c; background: #fff; box-sizing: border-box; }
+.exp-dot.is-re { background: #6c4f9c; }
+.exp-fine { color: var(--ink-3); font-size: 11px; }
 .segmented .n { font-size: 12px; color: var(--ink-3); display: inline-block; min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
 .segmented button.is-on .n { color: rgba(255,255,255,0.75); }
 
