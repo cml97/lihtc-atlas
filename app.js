@@ -121,6 +121,7 @@
     take(/ (maryland|md) /g, () => { out.state = "MD"; out.understood.push("Maryland"); });
     take(/ (minnesota|mn) /g, () => { out.state = "MN"; out.understood.push("Minnesota"); });
     take(/ (wisconsin|wi) /g, () => { out.state = "WI"; out.understood.push("Wisconsin"); });
+    take(/ (kentucky|ky) /g, () => { out.state = "KY"; out.understood.push("Kentucky"); });
     take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
     take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
     take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });
@@ -526,7 +527,7 @@
   // Where each state's marker sits: the middle of the state's shape [lon, lat], not its applications (which cluster in cities)
   const STATE_CENTER = {
     AZ: [-111.7, 34.3], CA: [-119.6, 37.2], CO: [-105.5, 39.0], DC: [-77.02, 38.9], FL: [-81.6, 28.3], GA: [-83.4, 32.7],
-    IL: [-89.2, 40.0], IN: [-86.3, 39.9], MI: [-84.7, 43.6], MO: [-92.5, 38.4], NC: [-79.4, 35.6], WA: [-118.0, 47.4], MD: [-76.9, 39.0], MN: [-94.3, 46.0], WI: [-89.8, 44.6], NJ: [-74.6, 40.1], NY: [-75.4, 42.9],
+    IL: [-89.2, 40.0], IN: [-86.3, 39.9], MI: [-84.7, 43.6], MO: [-92.5, 38.4], NC: [-79.4, 35.6], WA: [-118.0, 47.4], MD: [-76.9, 39.0], MN: [-94.3, 46.0], WI: [-89.8, 44.6], KY: [-85.3, 37.6], NJ: [-74.6, 40.1], NY: [-75.4, 42.9],
     OH: [-82.8, 40.3], OR: [-120.6, 43.9], PA: [-77.6, 40.9], SC: [-80.9, 33.85], TN: [-86.3, 35.85], TX: [-99.3, 31.3],
     VA: [-79.3, 37.3],
   };

@@ -55,7 +55,7 @@
   function docLinks(r) {
     const kind = { GA: ["Open the application", "Excel, DCA"], VA: ["Open the application", "PDF, Virginia Housing"], OH: ["Open the proposal summary", "PDF, OHFA"],
       CA: ["Open the application", "Excel, CTCAC"], TX: ["Open the application", "PDF, TDHCA"], FL: ["Open the application", "PDF, Florida Housing"],
-      MO: ["Open the summary", "PDF, MHDC"], OR: ["Open the source", "OHCS"], DC: ["Open the source", "DHCD / DCHFA"], MI: ["Open the source list", "PDF, MSHDA"], WA: ["Open the allocation list", "WSHFC"], MN: ["Open the selection list", "Minnesota Housing"], WI: ["Open the credit lists", "WHEDA"], MD: ["Open the financing report", "DHCD document library"] }[r.state]
+      MO: ["Open the summary", "PDF, MHDC"], OR: ["Open the source", "OHCS"], DC: ["Open the source", "DHCD / DCHFA"], MI: ["Open the source list", "PDF, MSHDA"], WA: ["Open the allocation list", "WSHFC"], MN: ["Open the selection list", "Minnesota Housing"], WI: ["Open the credit lists", "WHEDA"], MD: ["Open the financing report", "DHCD document library"], KY: ["Open the KHC page", "KHC multifamily development"] }[r.state]
       || ["Open the application", `PDF, ${AGENCY(r)}`];
     const links = [];
     if (r.source_url) links.push(`<a class="btn btn-primary doc-btn" href="${esc(r.source_url)}" target="_blank" rel="noopener">${kind[0]}<small>${kind[1]}</small></a>`);
