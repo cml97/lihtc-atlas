@@ -11,13 +11,13 @@ window.ATLAS_CONFIG = {
   // the light index (map, Benchmarks, Market, comps); property and compare pages add data/detail/<st>/<id>.json
   dataFiles: ["index/ga.json", "index/va.json", "index/oh.json", "index/ca.json", "index/tx.json", "index/fl.json",
     "index/mi.json", "index/in.json", "index/sc.json", "index/mo.json", "index/or.json", "index/dc.json",
-    "index/pa.json", "index/ny.json", "index/nj.json", "index/il.json", "index/tn.json", "index/co.json", "index/az.json", "index/nc.json", "index/wa.json", "index/md.json", "index/mn.json", "index/wi.json", "index/ky.json", "index/la.json"],
+    "index/pa.json", "index/ny.json", "index/nj.json", "index/il.json", "index/tn.json", "index/co.json", "index/az.json", "index/nc.json", "index/wa.json", "index/md.json", "index/mn.json", "index/wi.json", "index/ky.json", "index/la.json", "index/al.json"],
   states: { CA: { name: "California", agency: "CTCAC" }, TX: { name: "Texas", agency: "TDHCA" }, FL: { name: "Florida", agency: "Florida Housing" }, GA: { name: "Georgia", agency: "Georgia DCA" }, VA: { name: "Virginia", agency: "Virginia Housing" },
             OH: { name: "Ohio", agency: "OHFA" }, MI: { name: "Michigan", agency: "MSHDA" }, IN: { name: "Indiana", agency: "IHCDA" },
             SC: { name: "South Carolina", agency: "SC Housing" }, MO: { name: "Missouri", agency: "MHDC" }, OR: { name: "Oregon", agency: "OHCS" },
             DC: { name: "District of Columbia", agency: "DHCD and DCHFA" }, PA: { name: "Pennsylvania", agency: "PHFA" },
             NY: { name: "New York", agency: "HCR" }, NJ: { name: "New Jersey", agency: "NJHMFA" }, IL: { name: "Illinois", agency: "IHDA" },
-            TN: { name: "Tennessee", agency: "THDA" }, CO: { name: "Colorado", agency: "CHFA" }, AZ: { name: "Arizona", agency: "ADOH" }, NC: { name: "North Carolina", agency: "NCHFA" }, WA: { name: "Washington", agency: "WSHFC" }, MD: { name: "Maryland", agency: "DHCD" }, MN: { name: "Minnesota", agency: "Minnesota Housing" }, WI: { name: "Wisconsin", agency: "WHEDA" }, KY: { name: "Kentucky", agency: "KHC" }, LA: { name: "Louisiana", agency: "LHC" } },
+            TN: { name: "Tennessee", agency: "THDA" }, CO: { name: "Colorado", agency: "CHFA" }, AZ: { name: "Arizona", agency: "ADOH" }, NC: { name: "North Carolina", agency: "NCHFA" }, WA: { name: "Washington", agency: "WSHFC" }, MD: { name: "Maryland", agency: "DHCD" }, MN: { name: "Minnesota", agency: "Minnesota Housing" }, WI: { name: "Wisconsin", agency: "WHEDA" }, KY: { name: "Kentucky", agency: "KHC" }, LA: { name: "Louisiana", agency: "LHC" }, AL: { name: "Alabama", agency: "AHFA" } },
   basemapStyle: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
   // Aerial imagery: USGS The National Map (USDA NAIP orthoimagery), public domain, no key. US only.
   imageryTiles: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
