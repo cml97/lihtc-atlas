@@ -722,6 +722,7 @@
     if (!pts.length) return null;
     let w = 180, s = 90, e = -180, n = -90;
     for (const r of pts) { w = Math.min(w, r.lon); e = Math.max(e, r.lon); s = Math.min(s, r.lat); n = Math.max(n, r.lat); }
+    n = Math.max(n, 48.9);  // Washington's circle likewise clears the top
     e = Math.max(e, -71.0);  // Connecticut's circle (a town centre, so not counted above) clears the right edge
     return [[w, s], [e, n]];
   }
