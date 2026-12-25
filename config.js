@@ -22,5 +22,5 @@ window.ATLAS_CONFIG = {
   // Aerial imagery: USGS The National Map (USDA NAIP orthoimagery), public domain, no key. US only.
   imageryTiles: "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
   imageryAttribution: "Imagery: USDA, USGS The National Map",
-  bounds: [[-124.7, 24.4], [-71.0, 50.6]],  // Oregon and California through Florida, Michigan and New York; the map fits the data once loaded
+  bounds: [[-124.7, 24.4], [-69.5, 50.6]],  // Oregon and California through Florida, Michigan and New York; the map fits the data once loaded
 };
