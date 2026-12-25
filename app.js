@@ -126,7 +126,7 @@
     take(/ (alabama) /g, () => { out.state = "AL"; out.understood.push("Alabama"); });
     take(/ (connecticut) /g, () => { out.state = "CT"; out.understood.push("Connecticut"); });
     take(/ (nevada) /g, () => { out.state = "NV"; out.understood.push("Nevada"); });
-    take(/ (oklahoma) /g, () => { out.state = "OK"; out.understood.push("Oklahoma"); });
+    take(/ (oklahoma) (?!city )/g, () => { out.state = "OK"; out.understood.push("Oklahoma"); });
     take(/ (not awarded|unawarded|non-?select(ed)?|lost) /g, () => { out.status.add("Not awarded"); out.understood.push("Not awarded"); });
     take(/ (awarded|selected|won) /g, () => { out.status.add("Awarded"); out.understood.push("Awarded"); });
     take(/ (pending) /g, () => { out.status.add("Pending / unknown"); out.understood.push("Pending"); });
