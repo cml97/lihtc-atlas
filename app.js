@@ -97,6 +97,7 @@
     const out = { state: null, credit: null, status: new Set(), years: new Set(), tenancy: new Set(), construction: new Set(), counties: new Set(), s8: new Set(), terms: [], understood: [] };
     let s = " " + q.toLowerCase().replace(/[,;]/g, " ").replace(/\s+/g, " ") + " ";
     const take = (re, fn) => { s = s.replace(re, (m, g1) => { fn(g1); return " "; }); };
+    take(/ (new hampshire|nh) /g, () => { out.state = "NH"; out.understood.push("New Hampshire"); });
     take(/ maine /g, () => { out.state = "ME"; out.understood.push("Maine"); });
     take(/ (west virginia|wv) /g, () => { out.state = "WV"; out.understood.push("West Virginia"); });
     take(/ (virginia|va) /g, () => { out.state = "VA"; out.understood.push("Virginia"); });
@@ -540,7 +541,7 @@
   // Where each state's marker sits: the middle of the state's shape [lon, lat], not its applications (which cluster in cities)
   const STATE_CENTER = {
     AZ: [-111.7, 34.3], CA: [-119.6, 37.2], CO: [-105.5, 39.0], DC: [-77.02, 38.9], FL: [-81.6, 28.3], GA: [-83.4, 32.7],
-    IL: [-89.2, 40.0], IN: [-86.3, 39.9], MI: [-84.7, 43.6], MO: [-92.5, 38.4], NC: [-79.4, 35.6], WA: [-118.0, 47.4], MD: [-76.9, 39.0], MN: [-94.3, 46.0], WI: [-89.8, 44.6], KY: [-85.3, 37.6], LA: [-91.9, 31.0], AL: [-86.8, 32.8], CT: [-72.7, 41.6], NV: [-116.6, 39.3], OK: [-97.5, 35.6], MS: [-89.7, 32.7], AR: [-92.4, 34.9], IA: [-93.5, 42.0], KS: [-98.4, 38.5], NM: [-106.1, 34.4], NE: [-99.8, 41.5], WV: [-80.6, 38.6], ME: [-69.2, 45.3], NJ: [-74.6, 40.1], NY: [-75.4, 42.9],
+    IL: [-89.2, 40.0], IN: [-86.3, 39.9], MI: [-84.7, 43.6], MO: [-92.5, 38.4], NC: [-79.4, 35.6], WA: [-118.0, 47.4], MD: [-76.9, 39.0], MN: [-94.3, 46.0], WI: [-89.8, 44.6], KY: [-85.3, 37.6], LA: [-91.9, 31.0], AL: [-86.8, 32.8], CT: [-72.7, 41.6], NV: [-116.6, 39.3], OK: [-97.5, 35.6], MS: [-89.7, 32.7], AR: [-92.4, 34.9], IA: [-93.5, 42.0], KS: [-98.4, 38.5], NM: [-106.1, 34.4], NE: [-99.8, 41.5], WV: [-80.6, 38.6], ME: [-69.2, 45.3], NH: [-71.6, 43.7], NJ: [-74.6, 40.1], NY: [-75.4, 42.9],
     OH: [-82.8, 40.3], OR: [-120.6, 43.9], PA: [-77.6, 40.9], SC: [-80.9, 33.85], TN: [-86.3, 35.85], TX: [-99.3, 31.3],
     VA: [-79.3, 37.3],
   };
