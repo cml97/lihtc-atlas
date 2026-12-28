@@ -322,6 +322,7 @@
       add("Tax-exempt bonds (DCHFA)", r.bond_request, null, r.bond_request_source || r.bond_amount_source);
       add("DC housing tax credit equity", null, r.dc_lihtc_equity, r.dc_lihtc_equity_source);
     }
+    if (r.state === "ME") add("Maine state housing tax credits", null, r.state_credits_awarded, "as listed by MaineHousing, with tax-exempt financing");
     if (r.state === "SC") add("South Carolina state housing credits", r.state_credits_requested_form, null, "annual, as requested");
     if (r.hotc && r.hotc.credits) add("Virginia Housing Opportunity Tax Credit", r.hotc.credits, null, r.hotc_status || "");
     if (r.ohio_credits_10yr) add("Ohio LIHTC (state)", r.ohio_credits_10yr, null, "10-year total");
