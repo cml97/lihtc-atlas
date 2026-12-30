@@ -8,7 +8,7 @@
   const stName = (s) => (CFG.states[s] || {}).name || s;
   const day = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
   const S = { state: "", show: "all" };
-  let ENTRIES = [];
+  let ENTRIES = [], NEWS = [];
   const open = new Set();  // groups expanded past the first rows: "<entry index>:<kind>"
 
   // kinds, in the order shown; the filter's choices group them
@@ -59,9 +59,19 @@
     </section>`;
   }
 
+  // Agency news (data/news.json): the agency's own announcements, shown after the refresh entries
+  function newsBlock() {
+    const items = NEWS.filter((n) => !S.state || n.state === S.state);
+    if (!items.length || (S.show !== "all" && S.show !== "results")) return "";
+    return `<section class="wn-entry"><div class="wn-head"><h2>Agency news<span class="wn-src">announcements and releases</span></h2></div>
+      <ul class="news-list">${items.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+        <div class="muted small">${esc(stName(n.state))} · ${esc(n.source)} · ${day(n.date)}</div><p>${esc(n.summary)}</p>
+        ${(n.ids || []).length ? `<div class="small">${n.ids.slice(0, 6).map((i) => `<a href="property.html?id=${encodeURIComponent(i)}">${esc(i.replace(/^[A-Z]{2}-/, ""))}</a>`).join(" · ")}</div>` : ""}</li>`).join("")}</ul></section>`;
+  }
+
   function render() {
     const list = ENTRIES.map((e, i) => [e, i]).filter(([e]) => !S.state || e.state === S.state);
-    const html = list.map(([e, i]) => entry(e, i)).join("");
+    const html = list.map(([e, i]) => entry(e, i)).join("") + newsBlock();
     const states = [...new Set(ENTRIES.map((e) => e.state))];
     $("#wn").innerHTML = `<div class="bench-head"><div><h1>What's new</h1>
         <p class="bench-sub">What each data refresh brought in, newest first: results posted, new applications, full figures added and developers new to a state. Each state refreshes twice a month. Figures are as submitted by applicants.</p></div></div>
@@ -91,7 +101,9 @@
   try { const h = sessionStorage.getItem("atlasHash"); if (h) $("#nav-map").href = "index.html" + h; } catch (e) {}
   readHash();
   if (!Atlas.boot()) return;
+  const newsP = Atlas.fetchData("news.json").then((d) => (d && d.items) || [], () => []);  // optional file
   Atlas.fetchData("digest.json")
-    .then((d) => { ENTRIES = (d && d.entries) || []; render(); })
+    .then((d) => { ENTRIES = (d && d.entries) || []; return newsP; })
+    .then((n) => { NEWS = n; render(); })
     .catch((err) => { if (err.message !== "Sign-in required") $("#wn").innerHTML = `<p class="list-empty">Could not load the digest (${esc(err.message)}).</p>`; });
 })();

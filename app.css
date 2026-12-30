@@ -613,3 +613,11 @@ a.j-step:hover { border-color: var(--accent); }
 .j-step.is-self { box-shadow: 0 0 0 2px var(--accent-soft); }
 .j-step.j-fund, .j-step.j-pis { border-left-color: var(--ink-3); border-style: dashed; border-left-style: solid; }
 .j-arrow { color: var(--ink-3); font-size: 13px; }
+
+/* agency news: property page section and What's new list */
+.news-list { list-style: none; margin: 0; padding: 0; }
+.news-list li { padding: 10px 0; border-top: 1px solid var(--line); }
+.news-list li:first-child { border-top: 0; padding-top: 0; }
+.news-list a { font-weight: 600; }
+.news-list p { margin: 6px 0 0; max-width: 70ch; }
+.news-list .small a { font-weight: 400; }

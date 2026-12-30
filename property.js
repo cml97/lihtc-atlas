@@ -932,21 +932,33 @@
     </dl></section>`;
   }
 
+  // Agency news that names this application (data/news.json, tools/news.py): the agency's own releases and announcements.
+  function newsSection(r, items) {
+    const mine = (items || []).filter((n) => (n.ids || []).includes(r.id)).sort((a, b) => (a.date < b.date ? 1 : -1));
+    if (!mine.length) return "";
+    const day = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+    return `<section class="sec news"><h2>In the news<small>agency announcements</small></h2><ul class="news-list">` +
+      mine.map((n) => `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><div class="muted small">${esc(n.source)}, ${day(n.date)}</div><p>${esc(n.summary)}</p></li>`).join("") +
+      `</ul></section>`;
+  }
+
   if (!Atlas.boot()) return;
+  const newsP = Atlas.fetchData("news.json").then((d) => (d && d.items) || [], () => []);  // optional file
   Atlas.fetchAll(CFG.dataFiles)
     .then((all) => {
       const hit = all.find((x) => x.id === id);
       if (!hit) return [all, null];
       return Atlas.fetchDetail(hit).then((full) => [all, full], () => [all, hit]);  // the full record; the index row if that fails
     })
-    .then(([all, r]) => {
+    .then(([all, r]) => newsP.then((news) => [all, r, news]))
+    .then(([all, r, news]) => {
       if (!r) { $("#prop").innerHTML = `<p class="list-empty">No application with id ${esc(id)}.</p>`; return; }
       document.title = `${r.name} | LIHTC Application Atlas`;
       $("#prop").innerHTML = header(r) + journey(r, all) +
         `<div class="prop-grid"><div class="prop-main">` +
         figures(r) + (Measures.full(r) ? compsSection(r, all) : "") + unitMix(r) + unitRents(r) + sources(r) + publicFunding(r) + operating(r) + development(r) + deferredFee(r) + timeline(r) + history(r, all) + developerDeals(r, all) +
         (r.narrative ? `<section class="sec"><h2>Narrative<small>from the application</small></h2><p class="narrative">${esc(r.narrative)}</p></section>` : "") +
-        rounds(r, all) +
+        rounds(r, all) + newsSection(r, news) +
         `</div><aside class="prop-side">` + depthNote(r) + parties(r) + section8(r) + lookup(r) + site(r) + source(r) + `</aside></div>`;
       minimap(r);
       wireComps(r);
